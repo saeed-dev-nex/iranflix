@@ -38,7 +38,6 @@ export default function FilterBar() {
           setYears(yearsRes.data);
         }
       } catch (error) {
-        console.error("Failed to fetch filter data:", error);
       } finally {
         setLoading(false);
       }

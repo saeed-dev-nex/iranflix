@@ -62,6 +62,33 @@ export const pagination = (query = {}, defaultLimit = 20, maxLimit = 100) => {
   return { page, limit, skip: (page - 1) * limit };
 };
 
+/** Fields a client may never set directly on admin create/update (M9). */
+export const PROTECTED_FIELDS = [
+  '_id', '__v', 'createdAt', 'updatedAt',
+  'added_by', 'assigned_admin', 'author',
+];
+
+/**
+ * Allowlist = the model's own schema paths minus protected fields.
+ * Unknown keys (collectionId, forged status fields, ...) are dropped;
+ * ownership fields are set server-side by controllers.
+ */
+export const pickSchemaFields = (Model, body, extraExclude = []) => {
+  const exclude = new Set([...PROTECTED_FIELDS, ...extraExclude]);
+  const allowed = Object.keys(Model.schema.paths).filter(
+    (k) => !exclude.has(k) && !k.includes('.')
+  );
+  return pick(body, allowed);
+};
+
+/** Scoped sub-admins create drafts; publishing is admin/superadmin (M9). */
+export const forceDraftForScopedAdmin = (req, data) => {
+  if (req.user && /_admin$/.test(req.user.role) && 'publication_status' in data) {
+    data.publication_status = 'draft';
+  }
+  return data;
+};
+
 /** Strip HTML tags from user text (comments etc.) — defense in depth. */
 export const stripHtml = (str) =>
   typeof str === 'string' ? str.replace(/<[^>]*>/g, '').trim() : str;

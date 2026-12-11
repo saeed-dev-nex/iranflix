@@ -48,7 +48,7 @@ const HeroSlider = ({ data, title }: HeroSliderProps) => {
                     ? item.backdrop_path
                     : item.backdrop_path
                     ? `https://image.tmdb.org/t/p/original${item.backdrop_path}`
-                    : '/placeholder.jpg'
+                    : '/assets/images/placeholder.jpg'
                 }
                 alt={item.title || item.name || ''}
                 fill
@@ -176,7 +176,7 @@ const HeroSlider = ({ data, title }: HeroSliderProps) => {
                       ? item.backdrop_path
                       : item.backdrop_path
                       ? `https://image.tmdb.org/t/p/w300${item.backdrop_path}`
-                      : '/placeholder.jpg'
+                      : '/assets/images/placeholder.jpg'
                   }
                   alt={item.title || item.name || ''}
                   fill

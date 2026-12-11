@@ -40,7 +40,7 @@ import { toast } from 'react-hot-toast';
 import ConfigModal from '../components/ConfigModal';
 
 
-// Mock initial data - replace with API call
+// Layout sections, loaded from the API below
 const initialWidgets: any[] = [];
 
 const WidgetItem = ({ id, widget, onRemove, onEdit }: any) => {
@@ -82,7 +82,7 @@ const WidgetItem = ({ id, widget, onRemove, onEdit }: any) => {
         <CardContent
           style={{ display: 'flex', alignItems: 'center', padding: '16px' }}
         >
-          <IconButton
+          <IconButton aria-label='جابه‌جایی'
             {...listeners}
             style={{ cursor: 'grab', marginLeft: '10px' }}
           >
@@ -100,10 +100,10 @@ const WidgetItem = ({ id, widget, onRemove, onEdit }: any) => {
               نوع: {getTypeLabel(widget.type)}
             </Typography>
           </Box>
-          <IconButton onClick={() => onEdit(widget)}>
+          <IconButton aria-label='تنظیمات' onClick={() => onEdit(widget)}>
             <Gear />
           </IconButton>
-          <IconButton onClick={() => onRemove(id)} color='error'>
+          <IconButton aria-label='حذف' onClick={() => onRemove(id)} color='error'>
             <Trash />
           </IconButton>
         </CardContent>
@@ -136,7 +136,6 @@ const HomepageBuilder = () => {
         setWidgets(response.data.widgets);
       }
     } catch (error) {
-      console.error('Error fetching layout:', error);
       // toast.error('Failed to load layout');
     }
   };
@@ -147,7 +146,6 @@ const HomepageBuilder = () => {
       await axios.post('/page-layout', { widgets });
       toast.success('چیدمان با موفقیت ذخیره شد');
     } catch (error) {
-      console.error('Error saving layout:', error);
       toast.error('خطا در ذخیره چیدمان');
     } finally {
       setIsSaving(false);

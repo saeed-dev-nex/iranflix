@@ -7,6 +7,7 @@ import { getOtpTemplate } from '../../common/utils/emailTemplates.js';
 import crypto from 'crypto';
 import { pagination } from '../../common/utils/security.js';
 import { issueOtp, verifyOtpCode } from '../../common/utils/otp.js';
+import logger from '../../common/utils/logger.js';
 
 // @desc    Get all users (Admin)
 // @route   GET /api/users
@@ -67,7 +68,7 @@ export const getAllAdmins = async (req, res, next) => {
       data: admins,
     });
   } catch (error) {
-    console.error('Error in getAllAdmins:', error);
+    logger.error('Error in getAllAdmins:', error);
     next(error);
   }
 };
@@ -167,6 +168,11 @@ export const deleteAdmin = async (req, res, next) => {
       return next(new AppError('امکان حذف سوپر ادمین وجود ندارد', 403));
     }
 
+    // Revoke outstanding JWTs before deletion (audit M11): even if the
+    // delete races a request, the token is already dead.
+    user.status = 'banned';
+    user.tokenVersion = (user.tokenVersion ?? 0) + 1;
+    await user.save({ validateBeforeSave: false });
     await user.deleteOne();
 
     res.status(200).json({
@@ -402,7 +408,11 @@ export const changePassword = async (req, res, next) => {
       return next(new AppError('رمز عبور و تایید آن مطابقت ندارند', 400));
     }
 
-    if (typeof newPassword !== 'string' || newPassword.length < 8) {
+    if (
+      typeof newPassword !== 'string' ||
+      newPassword.length < 8 ||
+      Buffer.byteLength(newPassword, 'utf8') > 72
+    ) {
       return next(new AppError('رمز عبور باید حداقل ۸ کاراکتر باشد', 400));
     }
 
@@ -485,12 +495,19 @@ export const updateMyPassword = async (req, res, next) => {
       return next(new AppError('رمز عبور و تایید آن مطابقت ندارند', 400));
     }
 
-    if (typeof newPassword !== 'string' || newPassword.length < 8) {
-      return next(new AppError('رمز عبور باید حداقل ۸ کاراکتر باشد', 400));
+    if (
+      typeof newPassword !== 'string' ||
+      newPassword.length < 8 ||
+      Buffer.byteLength(newPassword, 'utf8') > 72
+    ) {
+      return next(new AppError('رمز عبور باید حداقل ۸ و حداکثر ۷۲ بایت باشد', 400));
+    }
+    if (typeof currentPassword !== 'string' || !currentPassword) {
+      return next(new AppError('رمز عبور فعلی الزامی است', 400));
     }
 
     const user = await User.findById(req.user.id).select(
-      '+password +tokenVersion'
+      '+password +passwordHistory +tokenVersion'
     );
 
     if (!user) {
@@ -515,6 +532,15 @@ export const updateMyPassword = async (req, res, next) => {
     if (!isMatch) {
       return next(new AppError('رمز عبور فعلی اشتباه است.', 401));
     }
+
+    for (const hash of [user.password, ...(user.passwordHistory || [])]) {
+      if (hash && (await bcrypt.compare(newPassword, hash))) {
+        return next(
+          new AppError('رمز عبور جدید نمی‌تواند با رمزهای قبلی یکسان باشد', 400)
+        );
+      }
+    }
+    user.passwordHistory = [...(user.passwordHistory || []), user.password].slice(-5);
 
     user.password = newPassword;
     user.tokenVersion = (user.tokenVersion ?? 0) + 1; // revoke old sessions
@@ -551,6 +577,9 @@ export const addFavorite = async (req, res, next) => {
       });
     }
 
+    if (user.favorites.length >= 500) {
+      return next(new AppError('ظرفیت علاقه‌مندی‌ها تکمیل است', 400));
+    }
     user.favorites.push({ contentId, contentType });
     await user.save({ validateBeforeSave: false });
 

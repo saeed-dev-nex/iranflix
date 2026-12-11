@@ -20,10 +20,12 @@ import { fetchAds, deleteAd } from '../store/slices/adsSlice';
 import AdModal from '../components/shared/AdModal';
 import ConfirmModal from '../components/shared/ConfirmModal';
 import RefreshButton from '../components/shared/RefreshButton';
+import ListSearchPagination, { usePagedList } from '../components/shared/ListSearchPagination';
 
 const AdsPage = () => {
   const dispatch = useAppDispatch();
   const { list, loading } = useAppSelector((state) => state.ads);
+  const pagedList = usePagedList(list, (a) => `${a.title ?? ''} ${a.position ?? ''}`);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedAd, setSelectedAd] = useState<any>(null);
@@ -92,6 +94,13 @@ const AdsPage = () => {
         </Button>
       </Box>
 
+      <ListSearchPagination
+        query={pagedList.query}
+        onQueryChange={pagedList.setQuery}
+        page={pagedList.page}
+        totalPages={pagedList.totalPages}
+        onPageChange={pagedList.setPage}
+      />
       {loading ? (
         <CircularProgress sx={{ mt: 4, mx: 'auto', display: 'block' }} />
       ) : list.length === 0 ? (
@@ -117,7 +126,7 @@ const AdsPage = () => {
               </TableRow>
             </TableHead>
             <TableBody>
-              {list.map((ad) => (
+              {pagedList.paged.map((ad) => (
                 <TableRow key={ad._id}>
                   <TableCell>
                     <img
@@ -151,13 +160,13 @@ const AdsPage = () => {
                     />
                   </TableCell>
                   <TableCell align='right'>
-                    <IconButton
+                    <IconButton aria-label='ویرایش'
                       sx={{ color: '#00F0FF' }}
                       onClick={() => handleEdit(ad)}
                     >
                       <PencilSimple />
                     </IconButton>
-                    <IconButton
+                    <IconButton aria-label='حذف'
                       sx={{ color: '#FF1744' }}
                       onClick={() => handleDelete(ad._id)}
                     >

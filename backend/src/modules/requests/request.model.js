@@ -46,4 +46,6 @@ requestSchema.pre(/^find/, function (next) {
 
 const Request = mongoose.model("Request", requestSchema);
 
+requestSchema.index({ user: 1, status: 1 });
+
 export default Request;

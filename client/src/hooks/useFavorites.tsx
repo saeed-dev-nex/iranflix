@@ -53,10 +53,8 @@ export const FavoriteProvider = ({
       }
     } catch (err: unknown) {
       if (axios.isAxiosError(err) && err.response?.status === 401) {
-        console.warn('Favorites fetch 401 - Session might be stale');
         setFavorites([]);
       } else {
-        console.error('Failed to fetch favorites', err);
       }
     } finally {
       setLoading(false);
@@ -100,7 +98,6 @@ export const FavoriteProvider = ({
       }
     } catch (err) {
       // Revert if error
-      console.error(err);
       toast.error('عملیات با خطا مواجه شد');
       setFavorites(optimisticFavorites);
     }

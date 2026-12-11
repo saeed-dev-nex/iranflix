@@ -19,6 +19,8 @@ import { useFormik } from "formik";
 import * as yup from "yup";
 import ConfirmModal from "./ConfirmModal";
 
+import { notifyError } from '../../utils/notify';
+
 interface Ad {
   _id: string;
   title: string;
@@ -75,7 +77,7 @@ const AdModal = ({ open, onClose, onSuccess, ad }: AdModalProps) => {
         });
         setImageUrl(res.data.url);
       } catch (error) {
-        console.error(error);
+        notifyError(error);
         setConfirmModal({
           open: true,
           title: "خطا",
@@ -125,7 +127,7 @@ const AdModal = ({ open, onClose, onSuccess, ad }: AdModalProps) => {
         formik.resetForm();
         setImageUrl("");
       } catch (error) {
-        console.error(error);
+        notifyError(error);
         setConfirmModal({
           open: true,
           title: "خطا",

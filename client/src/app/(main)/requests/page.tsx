@@ -72,7 +72,6 @@ const RequestPage = () => {
           setSubscription(res.data);
         }
       } catch (error) {
-        console.error('Failed to fetch subscription', error);
       } finally {
         if (!isEligible) setIsLoading(false);
       }
@@ -87,7 +86,6 @@ const RequestPage = () => {
         setRequests(res.data);
       }
     } catch (error) {
-      console.error('Failed to fetch requests', error);
       toast.error('خطا در دریافت لیست درخواست‌ها');
     } finally {
       setIsLoading(false);
@@ -114,7 +112,6 @@ const RequestPage = () => {
         fetchRequests();
       }
     } catch (error) {
-      console.error('Failed to submit request', error);
       toast.error('خطا در ثبت درخواست');
     } finally {
       setIsSubmitting(false);

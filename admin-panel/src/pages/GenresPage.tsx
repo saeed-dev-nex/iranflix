@@ -16,10 +16,12 @@ import { fetchGenres, deleteGenre } from '../store/slices/genresSlice';
 import GenreModal from '../components/shared/GenreModal';
 import ConfirmModal from '../components/shared/ConfirmModal';
 import RefreshButton from '../components/shared/RefreshButton';
+import ListSearchPagination, { usePagedList } from '../components/shared/ListSearchPagination';
 
 const GenresPage = () => {
   const dispatch = useAppDispatch();
   const { list, loading } = useAppSelector((state) => state.genres);
+  const pagedList = usePagedList(list, (g) => `${g.name ?? ''}`);
   const [openModal, setOpenModal] = useState(false);
   const [selectedGenre, setSelectedGenre] = useState<any>(null);
 
@@ -102,8 +104,15 @@ const GenresPage = () => {
         </Button>
       </Box>
 
+      <ListSearchPagination
+        query={pagedList.query}
+        onQueryChange={pagedList.setQuery}
+        page={pagedList.page}
+        totalPages={pagedList.totalPages}
+        onPageChange={pagedList.setPage}
+      />
       <Grid container spacing={3}>
-        {list.map((genre) => (
+        {pagedList.paged.map((genre) => (
           <Grid size={{ xs: 12, sm: 6, md: 4, lg: 3 }} key={genre._id}>
             <Card
               sx={{
@@ -157,14 +166,14 @@ const GenresPage = () => {
                   transition: 'opacity 0.2s',
                 }}
               >
-                <IconButton
+                <IconButton aria-label='ویرایش'
                   size='small'
                   sx={{ color: '#00F0FF', bgcolor: 'rgba(255,255,255,0.1)' }}
                   onClick={() => handleEdit(genre)}
                 >
                   <PencilSimple />
                 </IconButton>
-                <IconButton
+                <IconButton aria-label='حذف'
                   size='small'
                   sx={{ color: '#FF1744', bgcolor: 'rgba(255,255,255,0.1)' }}
                   onClick={() => handleDelete(genre._id)}

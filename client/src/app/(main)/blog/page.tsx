@@ -13,8 +13,9 @@ function BlogPageContent() {
   const searchParams = useSearchParams();
   const searchQuery = searchParams.get("search");
   const categoryQuery = searchParams.get("category");
+  const tagQuery = searchParams.get("tag");
 
-  const [breakingNews, setBreakingNews] = useState<string[]>([]);
+  const [breakingNews, setBreakingNews] = useState<{ title: string; id?: string }[]>([]);
   const [featuredPosts, setFeaturedPosts] = useState<any[]>([]);
   const [videoPosts, setVideoPosts] = useState<any[]>([]);
   const [latestPosts, setLatestPosts] = useState<any[]>([]);
@@ -41,13 +42,23 @@ function BlogPageContent() {
 
         // Fetch Breaking News
         const breakingRes = await axios.get(`${baseURL}/blog?isBreaking=true&limit=5`);
-        setBreakingNews(breakingRes.data.data.map((post: any) => post.title));
+        setBreakingNews(
+          breakingRes.data.data.map((post: any) => ({
+            title: post.title,
+            id: post.id || post._id,
+          }))
+        );
 
         let postsRes;
         if (searchQuery) {
           // Search Mode
           postsRes = await axios.get(
             `${baseURL}/blog?search=${encodeURIComponent(searchQuery)}&page=${currentPage}&limit=${limit}`
+          );
+        } else if (tagQuery) {
+          // Tag Mode (backend supports ?tag=)
+          postsRes = await axios.get(
+            `${baseURL}/blog?tag=${encodeURIComponent(tagQuery)}&page=${currentPage}&limit=${limit}`
           );
         } else if (categoryQuery) {
           // Category Mode
@@ -75,14 +86,18 @@ function BlogPageContent() {
         }
 
         setLoading(false);
-      } catch (error) {
-        console.error("Error fetching blog data:", error);
+      } catch {
+        setLatestPosts([]);
         setLoading(false);
       }
     };
 
     fetchData();
-  }, [searchQuery, categoryQuery, currentPage]);
+  }, [searchQuery, categoryQuery, tagQuery, currentPage]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, categoryQuery, tagQuery]);
 
   const handlePageChange = (page: number) => {
     if (page >= 1 && page <= totalPages) {
@@ -116,17 +131,14 @@ function BlogPageContent() {
                 ? `نتایج جستجو برای: "${searchQuery}"`
                 : categoryQuery
                 ? `مطالب دسته‌بندی: "${categoryQuery}"`
+                : tagQuery
+                ? `مطالب با برچسب: "${tagQuery}"`
                 : "جدیدترین اخبار، نقد و بررسی‌ها و مقالات دنیای سینما"}
             </p>
           </div>
-          <div className="hidden md:block">
-            <button className="bg-[var(--primary)] text-white px-4 py-2 rounded text-sm font-bold hover:bg-opacity-90 transition">
-              ارسال مقاله
-            </button>
-          </div>
         </div>
 
-        {!searchQuery && !categoryQuery && (
+        {!searchQuery && !categoryQuery && !tagQuery && (
           <>
             {/* Featured Section */}
             <FeaturedSection posts={featuredPosts} />
@@ -146,6 +158,8 @@ function BlogPageContent() {
                   ? "نتایج جستجو"
                   : categoryQuery
                   ? `مطالب ${categoryQuery}`
+                  : tagQuery
+                  ? `مطالب با برچسب ${tagQuery}`
                   : "آخرین مطالب"}
               </h2>
             </div>
@@ -162,14 +176,14 @@ function BlogPageContent() {
               </div>
             )}
 
-            {/* Pagination Mockup - Hide in search/category for now */}
-            {/* Pagination */}
+            {/* Pagination (wired to API page/limit; hidden for a single page) */}
             {totalPages > 1 && (
-              <div className="flex justify-center mt-12 gap-2">
+              <nav aria-label="صفحه‌بندی مطالب" className="flex justify-center mt-12 gap-2">
                 <button
                   onClick={() => handlePageChange(currentPage - 1)}
                   disabled={currentPage === 1}
-                  className="px-4 h-10 flex items-center justify-center bg-[#222] text-gray-400 hover:bg-[#333] rounded transition disabled:opacity-50 disabled:cursor-not-allowed"
+                  aria-label="صفحه قبلی"
+                  className="px-4 h-10 flex items-center justify-center bg-[#222] text-gray-400 hover:bg-[#333] rounded transition disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
                 >
                   قبلی
                 </button>
@@ -178,7 +192,9 @@ function BlogPageContent() {
                   <button
                     key={page}
                     onClick={() => handlePageChange(page)}
-                    className={`w-10 h-10 flex items-center justify-center rounded transition ${
+                    aria-label={`صفحه ${page}`}
+                    aria-current={currentPage === page ? "page" : undefined}
+                    className={`w-10 h-10 flex items-center justify-center rounded transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] ${
                       currentPage === page
                         ? "bg-[var(--primary)] text-white"
                         : "bg-[#222] text-gray-400 hover:bg-[#333]"
@@ -191,11 +207,12 @@ function BlogPageContent() {
                 <button
                   onClick={() => handlePageChange(currentPage + 1)}
                   disabled={currentPage === totalPages}
-                  className="px-4 h-10 flex items-center justify-center bg-[#222] text-gray-400 hover:bg-[#333] rounded transition disabled:opacity-50 disabled:cursor-not-allowed"
+                  aria-label="صفحه بعدی"
+                  className="px-4 h-10 flex items-center justify-center bg-[#222] text-gray-400 hover:bg-[#333] rounded transition disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
                 >
                   بعدی
                 </button>
-              </div>
+              </nav>
             )}
           </div>
 

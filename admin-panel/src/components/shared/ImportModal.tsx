@@ -24,6 +24,8 @@ import { CloudArrowDown, MagnifyingGlass, Plus } from '@phosphor-icons/react';
 import { useNavigate } from 'react-router-dom';
 import ConfirmModal from './ConfirmModal';
 
+import { notifyError } from '../../utils/notify';
+
 interface ImportModalProps {
   open: boolean;
   onClose: () => void;
@@ -84,7 +86,7 @@ const ImportModal = ({ open, onClose, type, onSuccess }: ImportModalProps) => {
         onConfirm: () => setConfirmModal((prev) => ({ ...prev, open: false })),
       });
     } catch (err: unknown) {
-      console.error(err);
+      notifyError(err);
       const msg = (err as any).response?.data?.message || '';
       if (
         msg.includes('Movie already exists') ||

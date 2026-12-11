@@ -34,10 +34,10 @@ export default function TopVideoStrip({ videos }: { videos: any[] }) {
           >
             {videos.map((video) => (
               <SwiperSlide key={video.id || video._id}>
-                <div className="relative group cursor-pointer h-24 rounded overflow-hidden">
+                <div className="relative group h-24 rounded overflow-hidden">
                   <img
-                    src={video.image}
-                    alt={video.title}
+                    src={video.image || '/assets/images/placeholder.jpg'}
+                    alt={video.title || ''}
                     className="w-full h-full object-cover opacity-70 group-hover:opacity-100 transition"
                   />
                   <div className="absolute inset-0 flex items-center justify-center">
@@ -47,7 +47,7 @@ export default function TopVideoStrip({ videos }: { videos: any[] }) {
                   </div>
                   <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black to-transparent p-2">
                     <p className="text-[10px] text-white truncate">
-                      <Link href={`/blog/${video.id || video._id}`}>{video.title}</Link>
+                      <Link href={`/blog/${video.id || video._id}`} className="rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]">{video.title}</Link>
                     </p>
                   </div>
                 </div>

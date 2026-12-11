@@ -1,6 +1,6 @@
 import Blog from './blog.model.js';
 import AppError from '../../common/utils/AppError.js';
-import { escapeRegex, pagination } from '../../common/utils/security.js';
+import { escapeRegex, pagination, pickSchemaFields, forceDraftForScopedAdmin } from '../../common/utils/security.js';
 
 const ADMIN_ROLES = ['admin', 'superadmin', 'blog_admin'];
 const isBlogAdmin = (req) => req.user && ADMIN_ROLES.includes(req.user.role);
@@ -32,13 +32,12 @@ const extractImages = (content) => {
 // @access  Admin
 export const createPost = async (req, res, next) => {
   try {
-    // Add author to body
-    req.body.author = req.user.id;
+    const data = pickSchemaFields(Blog, req.body, ['views', 'contentImages']);
+    data.author = req.user.id;
+    data.contentImages = extractImages(data.content);
+    if (/_admin$/.test(req.user.role)) data.isPublished = false;
 
-    // Extract images from content
-    req.body.contentImages = extractImages(req.body.content);
-
-    const post = await Blog.create(req.body);
+    const post = await Blog.create(data);
 
     res.status(201).json({
       success: true,
@@ -219,15 +218,15 @@ export const updatePost = async (req, res, next) => {
       );
     }
 
-    // Extract images from content if content is being updated
-    if (req.body.content) {
-      req.body.contentImages = extractImages(req.body.content);
+    const updates = pickSchemaFields(Blog, req.body, ['views', 'contentImages']);
+    if (updates.content) {
+      updates.contentImages = extractImages(updates.content);
+    }
+    if (req.user.role === 'superadmin' && req.body.assigned_admin !== undefined) {
+      updates.assigned_admin = req.body.assigned_admin;
     }
 
-    // Protect author field
-    delete req.body.author;
-
-    post = await Blog.findByIdAndUpdate(req.params.id, req.body, {
+    post = await Blog.findByIdAndUpdate(req.params.id, updates, {
       new: true,
       runValidators: true,
     });

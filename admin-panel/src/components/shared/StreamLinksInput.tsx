@@ -141,7 +141,7 @@ const StreamLinksInput: React.FC<StreamLinksInputProps> = ({
             />
           </Grid>
           <Grid size={{ xs: 1 }}>
-            <IconButton color='error' onClick={() => handleRemove(index)}>
+            <IconButton aria-label='حذف' color='error' onClick={() => handleRemove(index)}>
               <Trash />
             </IconButton>
           </Grid>

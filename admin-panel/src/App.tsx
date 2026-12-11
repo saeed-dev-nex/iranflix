@@ -1,35 +1,44 @@
+import { lazy, Suspense } from 'react';
+import { Box, CircularProgress } from '@mui/material';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import MainLayout from './layouts/MainLayout';
-import LoginPage from './pages/LoginPage';
+const LoginPage = lazy(() => import('./pages/LoginPage'));
 import PrivateRoute from './components/PrivateRoute';
 import PermissionRoute from './components/PermissionRoute';
-import FilmsPage from './pages/FilmsPage';
-import SeriesPage from './pages/SeriesPage';
-import ActorsPage from './pages/ActorsPage';
-import BlogPage from './pages/BlogPage';
-import CommentsPage from './pages/CommentsPage';
-import UsersPage from './pages/UsersPage';
-import AdminsPage from './pages/AdminsPage';
-import ChatPage from './pages/ChatPage';
-import SettingsPage from './pages/SettingsPage';
-import FilmFormPage from './pages/FilmFormPage';
-import SeriesFormPage from './pages/SeriesFormPage';
-import GenresPage from './pages/GenresPage';
-import BlogEditorPage from './pages/BlogEditorPage';
-import RequestsPage from './pages/RequestsPage';
-import RegisterAdminPage from './pages/RegisterAdminPage';
-import ProfilePage from './pages/ProfilePage';
-import HomepageBuilder from './pages/HomepageBuilder';
-import AdsPage from './pages/AdsPage';
-import CollectionsPage from './pages/CollectionsPage';
-import CollectionFormPage from './pages/CollectionFormPage';
-import DashboardPage from './pages/DashboardPage';
-import PlansPage from './pages/PlansPage';
-import CouponsPage from './pages/CouponsPage';
-import FinancialPage from './pages/FinancialPage';
+const FilmsPage = lazy(() => import('./pages/FilmsPage'));
+const SeriesPage = lazy(() => import('./pages/SeriesPage'));
+const ActorsPage = lazy(() => import('./pages/ActorsPage'));
+const BlogPage = lazy(() => import('./pages/BlogPage'));
+const CommentsPage = lazy(() => import('./pages/CommentsPage'));
+const UsersPage = lazy(() => import('./pages/UsersPage'));
+const AdminsPage = lazy(() => import('./pages/AdminsPage'));
+const ChatPage = lazy(() => import('./pages/ChatPage'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const FilmFormPage = lazy(() => import('./pages/FilmFormPage'));
+const SeriesFormPage = lazy(() => import('./pages/SeriesFormPage'));
+const GenresPage = lazy(() => import('./pages/GenresPage'));
+const BlogEditorPage = lazy(() => import('./pages/BlogEditorPage'));
+const RequestsPage = lazy(() => import('./pages/RequestsPage'));
+const RegisterAdminPage = lazy(() => import('./pages/RegisterAdminPage'));
+const ProfilePage = lazy(() => import('./pages/ProfilePage'));
+const HomepageBuilder = lazy(() => import('./pages/HomepageBuilder'));
+const AdsPage = lazy(() => import('./pages/AdsPage'));
+const CollectionsPage = lazy(() => import('./pages/CollectionsPage'));
+const CollectionFormPage = lazy(() => import('./pages/CollectionFormPage'));
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const PlansPage = lazy(() => import('./pages/PlansPage'));
+const CouponsPage = lazy(() => import('./pages/CouponsPage'));
+const FinancialPage = lazy(() => import('./pages/FinancialPage'));
 
 function App() {
   return (
+    <Suspense
+      fallback={
+        <Box display='flex' justifyContent='center' alignItems='center' minHeight='60vh'>
+          <CircularProgress aria-label='در حال بارگذاری' />
+        </Box>
+      }
+    >
     <Routes>
       <Route path='/login' element={<LoginPage />} />
       <Route path='/register-admin' element={<RegisterAdminPage />} />
@@ -99,6 +108,7 @@ function App() {
 
       <Route path='*' element={<Navigate to='/' replace />} />
     </Routes>
+    </Suspense>
   );
 }
 

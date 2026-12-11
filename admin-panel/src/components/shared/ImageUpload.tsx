@@ -10,8 +10,10 @@ import { CloudArrowUpIcon, TrashIcon } from '@phosphor-icons/react';
 import axios from '../../config/axios';
 import ConfirmModal from './ConfirmModal';
 
+import { notifyError } from '../../utils/notify';
+
 interface ImageUploadProps {
-  label: string;
+  label?: string;
   value: string;
   onChange: (url: string) => void;
   onRemove?: () => void;
@@ -52,7 +54,7 @@ const ImageUpload: React.FC<ImageUploadProps> = ({
         onChange(response.data.url);
       }
     } catch (error) {
-      console.error('Upload failed:', error);
+      notifyError(error);
       setConfirmModal({
         open: true,
         title: 'خطا',
@@ -78,7 +80,7 @@ const ImageUpload: React.FC<ImageUploadProps> = ({
         setUrlInput('');
       }
     } catch (error) {
-      console.error('Upload URL failed:', error);
+      notifyError(error);
       setConfirmModal({
         open: true,
         title: 'خطا',
@@ -94,9 +96,11 @@ const ImageUpload: React.FC<ImageUploadProps> = ({
 
   return (
     <Box sx={{ mb: 2 }}>
-      <Typography variant='subtitle2' sx={{ mb: 1 }}>
-        {label}
-      </Typography>
+      {label && (
+        <Typography variant='subtitle2' sx={{ mb: 1 }}>
+          {label}
+        </Typography>
+      )}
 
       {value ? (
         <Box sx={{ position: 'relative', width: 'fit-content' }}>
@@ -109,6 +113,7 @@ const ImageUpload: React.FC<ImageUploadProps> = ({
             size='small'
             color='error'
             // startIcon={<TrashIcon />}
+            aria-label='حذف تصویر'
             onClick={() => (onRemove ? onRemove() : onChange(''))}
             sx={{
               position: 'absolute',

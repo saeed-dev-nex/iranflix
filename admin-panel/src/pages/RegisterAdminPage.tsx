@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
 
   Button,
@@ -14,11 +14,13 @@ import axios from "../config/axios";
 import { useFormik } from "formik";
 import * as yup from "yup";
 
+import { toast, notifyError } from '../utils/notify';
+
 const validationSchema = yup.object({
   username: yup.string().required("نام کاربری الزامی است"),
   password: yup
     .string()
-    .min(6, "رمز عبور باید حداقل ۶ کاراکتر باشد")
+    .min(8, "رمز عبور باید حداقل ۸ کاراکتر باشد")
     .required("رمز عبور الزامی است"),
   confirmPassword: yup
     .string()
@@ -30,6 +32,10 @@ const RegisterAdminPage = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const token = searchParams.get("token");
+  // Remove the invite token from the address bar/history once read (M1).
+  useEffect(() => {
+    if (token) window.history.replaceState(null, '', window.location.pathname);
+  }, [token]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -52,10 +58,10 @@ const RegisterAdminPage = () => {
           username: values.username,
           password: values.password,
         });
-        alert("ثبت‌نام با موفقیت انجام شد. وارد شوید.");
+        toast.success("ثبت‌نام با موفقیت انجام شد. وارد شوید.");
         navigate("/login");
       } catch (err: any) {
-        console.error(err);
+        notifyError(err);
         setError(err.response?.data?.message || "خطا در ثبت‌نام");
       } finally {
         setLoading(false);

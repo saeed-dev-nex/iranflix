@@ -81,4 +81,6 @@ const commentSchema = new mongoose.Schema(
 
 const Comment = mongoose.model("Comment", commentSchema);
 
+commentSchema.index({ targetId: 1, status: 1 });
+
 export default Comment;

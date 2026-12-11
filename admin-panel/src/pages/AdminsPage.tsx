@@ -32,9 +32,13 @@ import { useAppSelector } from '../store/hooks';
 import ConfirmModal from '../components/shared/ConfirmModal';
 import RefreshButton from '../components/shared/RefreshButton';
 
+import { notifyError } from '../utils/notify';
+import ListSearchPagination, { usePagedList } from '../components/shared/ListSearchPagination';
+
 const AdminsPage = () => {
   const { user } = useAppSelector((state) => state.auth);
   const [admins, setAdmins] = useState<any[]>([]);
+  const pagedList = usePagedList(admins, (a) => `${a.username ?? ''} ${a.email ?? ''} ${a.role ?? ''}`);
   const [loading, setLoading] = useState(false);
   const [openInvite, setOpenInvite] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
@@ -55,7 +59,7 @@ const AdminsPage = () => {
       const res = await axios.get('/users/admins');
       setAdmins(res.data.data);
     } catch (error) {
-      console.error(error);
+      notifyError(error);
     } finally {
       setLoading(false);
     }
@@ -132,7 +136,7 @@ const AdminsPage = () => {
         onConfirm: () => setConfirmModal((prev) => ({ ...prev, open: false })),
       });
     } catch (error: any) {
-      console.error(error);
+      notifyError(error);
       const message = error.response?.data?.message || 'خطا در ارسال دعوت‌نامه';
       setConfirmModal({
         open: true,
@@ -150,7 +154,7 @@ const AdminsPage = () => {
       await axios.put(`/users/admin/${id}`, { status: newStatus });
       fetchAdmins();
     } catch (error) {
-      console.error(error);
+      notifyError(error);
       setConfirmModal({
         open: true,
         title: 'خطا',
@@ -174,7 +178,7 @@ const AdminsPage = () => {
           fetchAdmins();
           setConfirmModal((prev) => ({ ...prev, open: false }));
         } catch (error) {
-          console.error(error);
+          notifyError(error);
           setConfirmModal({
             open: true,
             title: 'خطا',
@@ -216,6 +220,13 @@ const AdminsPage = () => {
         </Button>
       </Box>
 
+      <ListSearchPagination
+        query={pagedList.query}
+        onQueryChange={pagedList.setQuery}
+        page={pagedList.page}
+        totalPages={pagedList.totalPages}
+        onPageChange={pagedList.setPage}
+      />
       <TableContainer
         component={Paper}
         sx={{ bgcolor: 'background.paper', borderRadius: 4 }}
@@ -231,7 +242,7 @@ const AdminsPage = () => {
             </TableRow>
           </TableHead>
           <TableBody>
-            {admins.map((admin) => (
+            {pagedList.paged.map((admin) => (
               <TableRow key={admin._id}>
                 <TableCell
                   sx={{ display: 'flex', alignItems: 'center', gap: 2 }}
@@ -271,7 +282,7 @@ const AdminsPage = () => {
                 <TableCell>
                   {admin.role !== 'superadmin' && (
                     <Box sx={{ display: 'flex', gap: 1 }}>
-                      <IconButton
+                      <IconButton aria-label='مسدود کردن'
                         color={
                           admin.status === 'active' ? 'warning' : 'success'
                         }
@@ -290,7 +301,7 @@ const AdminsPage = () => {
                           <CheckCircle />
                         )}
                       </IconButton>
-                      <IconButton
+                      <IconButton aria-label='حذف'
                         color='error'
                         onClick={() => handleDeleteAdmin(admin._id)}
                         title='حذف'

@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer';
+import logger from '../utils/logger.js';
 
 // Mail delivery. Without SMTP configured, development simulates sending
 // (metadata only — never the body, which may contain OTP codes) so local
@@ -29,7 +30,7 @@ const sendEmail = async (options) => {
     if (process.env.NODE_ENV === 'production') {
       throw new Error('SMTP is not configured');
     }
-    console.log(
+    logger.info(
       `[email simulation] to=${options.email} subject="${options.subject}" (body withheld)`
     );
     return { simulated: true };

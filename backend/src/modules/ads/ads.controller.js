@@ -1,5 +1,6 @@
 import Ad from "./ads.model.js";
 import AppError from "../../common/utils/AppError.js";
+import { pickSchemaFields } from "../../common/utils/security.js";
 
 export const getAllAds = async (req, res, next) => {
   try {
@@ -27,7 +28,7 @@ export const getAllAds = async (req, res, next) => {
 
 export const createAd = async (req, res, next) => {
   try {
-    const ad = await Ad.create(req.body);
+    const ad = await Ad.create(pickSchemaFields(Ad, req.body));
 
     res.status(201).json({
       success: true,
@@ -40,7 +41,7 @@ export const createAd = async (req, res, next) => {
 
 export const updateAd = async (req, res, next) => {
   try {
-    const ad = await Ad.findByIdAndUpdate(req.params.id, req.body, {
+    const ad = await Ad.findByIdAndUpdate(req.params.id, pickSchemaFields(Ad, req.body), {
       new: true,
       runValidators: true,
     });

@@ -7,6 +7,8 @@ import { FaPlus, FaTrash, FaLock, FaGlobe } from 'react-icons/fa';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import Image from 'next/image';
+import toast from 'react-hot-toast';
+import { useUIStore } from '@/store/uiStore';
 
 export default function LibraryPage() {
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
@@ -17,6 +19,7 @@ export default function LibraryPage() {
   const [error, setError] = useState('');
   const router = useRouter();
   const { data: session, status } = useSession();
+  const showAlert = useUIStore((state) => state.showAlert);
 
   const loadPlaylists = async () => {
     if (!session) return;
@@ -25,8 +28,8 @@ export default function LibraryPage() {
       if (res.success) {
         setPlaylists(res.data);
       }
-    } catch (err) {
-      console.error('Failed to load playlists', err);
+    } catch {
+      toast.error('بارگذاری لیست‌های پخش ممکن نشد.');
     } finally {
       setLoading(false);
     }
@@ -65,14 +68,21 @@ export default function LibraryPage() {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('آیا از حذف این لیست اطمینان دارید؟') || !session) return;
-    try {
-      await deletePlaylist(id, session.user.accessToken);
-      setPlaylists(playlists.filter((p) => p._id !== id));
-    } catch (err) {
-      console.error('Delete failed', err);
-    }
+  const handleDelete = (id: string) => {
+    if (!session) return;
+    showAlert(
+      'حذف لیست پخش',
+      'آیا از حذف این لیست اطمینان دارید؟',
+      'warning',
+      async () => {
+        try {
+          await deletePlaylist(id, session.user.accessToken);
+          setPlaylists((prev) => prev.filter((p) => p._id !== id));
+        } catch {
+          toast.error('حذف لیست پخش ممکن نشد.');
+        }
+      }
+    );
   };
 
   if (status === 'loading' || (loading && session))
@@ -149,7 +159,7 @@ export default function LibraryPage() {
                       src={
                         item.contentId?.poster_path
                           ? item.contentId.poster_path
-                          : '/placeholder.jpg'
+                          : '/assets/images/placeholder.jpg'
                       }
                       alt={item.contentId?.title || 'movie'}
                       fill
@@ -174,9 +184,10 @@ export default function LibraryPage() {
                 </button>
                 <button
                   onClick={() => handleDelete(playlist._id)}
-                  className='text-red-500 hover:text-red-400 p-2'
+                  aria-label={`حذف لیست ${playlist.name}`}
+                  className='text-red-500 hover:text-red-400 p-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]'
                 >
-                  <FaTrash />
+                  <FaTrash aria-hidden='true' />
                 </button>
               </div>
             </div>
@@ -187,7 +198,12 @@ export default function LibraryPage() {
       {/* Create Modal */}
       {showCreateModal && (
         <div className='fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4'>
-          <div className='bg-[#191919] p-8 rounded-lg max-w-md w-full border border-gray-700'>
+          <div
+            role='dialog'
+            aria-modal='true'
+            aria-label='ایجاد لیست پخش جدید'
+            className='bg-[#191919] p-8 rounded-lg max-w-md w-full border border-gray-700'
+          >
             <h2 className='text-2xl font-bold text-white mb-6'>
               ایجاد لیست پخش جدید
             </h2>
@@ -208,15 +224,16 @@ export default function LibraryPage() {
 
             <form onSubmit={handleCreate}>
               <div className='mb-4'>
-                <label className='block text-gray-400 mb-2'>نام لیست</label>
+                <label htmlFor='newPlaylistName' className='block text-gray-400 mb-2'>نام لیست</label>
                 <input
+                  id='newPlaylistName'
                   type='text'
                   value={newPlaylistName}
                   onChange={(e) => {
                     setNewPlaylistName(e.target.value);
                     setError('');
                   }}
-                  className='w-full bg-[#222] border border-gray-700 rounded p-3 text-white focus:border-[var(--primary)] outline-none'
+                  className='w-full bg-[#222] border border-gray-700 rounded p-3 text-white focus:border-[var(--primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]'
                   placeholder='مثلا: فیلم‌های اکشن مورد علاقه'
                 />
               </div>

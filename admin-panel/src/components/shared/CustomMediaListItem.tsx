@@ -206,7 +206,7 @@ function CustomMediaListItem({
           </Tooltip>
         ) : (
           <Tooltip title="ویرایش">
-            <IconButton
+            <IconButton aria-label='ویرایش'
               size="small"
               onClick={() => editHandler(media.id)}
               sx={{ color: "#00F0FF", bgcolor: "rgba(0, 240, 255, 0.1)" }}
@@ -216,7 +216,7 @@ function CustomMediaListItem({
           </Tooltip>
         )}
         <Tooltip title={isArchived ? "حذف دائمی" : "آرشیو"}>
-          <IconButton
+          <IconButton aria-label='حذف'
             size="small"
             onClick={() => deleteHandler(media.id)}
             sx={{ color: "#FF1744", bgcolor: "rgba(255, 23, 68, 0.1)" }}

@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { FaEnvelope } from "react-icons/fa";
 import api from "@/lib/axios";
+import { faErrorMessage, isValidEmail } from "../_shared";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -13,18 +14,24 @@ export default function ForgotPasswordPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
     setError("");
     setMessage("");
+
+    if (!isValidEmail(email)) {
+      setError("لطفا یک ایمیل معتبر وارد کنید.");
+      return;
+    }
+
+    setLoading(true);
 
     try {
       const res = await api.post("/auth/forgot-password", { email });
       if (res.data.success) {
         setMessage("لینک بازیابی رمز عبور به ایمیل شما ارسال شد.");
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(
-        err.response?.data?.message || err.message || "Something went wrong"
+        faErrorMessage(err, "ارسال لینک بازیابی ناموفق بود. دوباره تلاش کنید.")
       );
     } finally {
       setLoading(false);
@@ -57,16 +64,20 @@ export default function ForgotPasswordPage() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
           <div>
             <label className="block text-gray-400 mb-1 text-sm">ایمیل</label>
             <div className="relative">
               <FaEnvelope className="absolute right-3 top-3 text-gray-500" />
               <input
                 type="email"
+                name="email"
+                autoComplete="email"
+                dir="ltr"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full bg-[#141414] border border-gray-700 rounded p-2 pr-10 text-white focus:border-[var(--primary)] outline-none transition"
+                disabled={loading}
+                className="w-full bg-[#141414] border border-gray-700 rounded p-2 pr-10 text-white text-left focus:border-[var(--primary)] outline-none transition disabled:opacity-50"
                 placeholder="example@mail.com"
                 required
               />
@@ -76,7 +87,7 @@ export default function ForgotPasswordPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-[var(--primary)] hover:bg-red-700 text-white font-bold py-2 rounded transition duration-300"
+            className="w-full bg-[var(--primary)] hover:bg-red-700 text-white font-bold py-2 rounded transition duration-300 disabled:opacity-50"
           >
             {loading ? "لطفا صبر کنید..." : "ارسال لینک"}
           </button>

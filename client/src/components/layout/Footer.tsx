@@ -1,10 +1,9 @@
 import Link from "next/link";
-import { FaInstagram, FaTelegram, FaTwitter, FaYoutube } from "react-icons/fa";
 
 export default function Footer() {
   return (
     <footer className="bg-[#0f0f0f] text-gray-400 py-12 px-4 md:px-16 border-t border-gray-800 mt-auto">
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
         <div>
           <h3 className="text-2xl font-bold text-[var(--primary)] mb-4">
             IRFLIX
@@ -13,34 +12,20 @@ export default function Footer() {
             بهترین مرجع دانلود و تماشای آنلاین فیلم و سریال با زیرنویس و دوبله
             اختصاصی. تجربه سینما در خانه با ایرفلیکس.
           </p>
-          <div className="flex gap-4 mt-6">
-            <a href="#" className="hover:text-white transition">
-              <FaInstagram size={24} />
-            </a>
-            <a href="#" className="hover:text-white transition">
-              <FaTelegram size={24} />
-            </a>
-            <a href="#" className="hover:text-white transition">
-              <FaTwitter size={24} />
-            </a>
-            <a href="#" className="hover:text-white transition">
-              <FaYoutube size={24} />
-            </a>
-          </div>
         </div>
 
         <div>
           <h4 className="text-white font-bold mb-4">دسترسی سریع</h4>
           <ul className="space-y-2 text-sm">
             <li>
-              <Link href="/" className="hover:text-[var(--primary)] transition">
+              <Link href="/" className="hover:text-[var(--primary)] transition rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]">
                 صفحه اصلی
               </Link>
             </li>
             <li>
               <Link
                 href="/movies"
-                className="hover:text-[var(--primary)] transition"
+                className="hover:text-[var(--primary)] transition rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
               >
                 فیلم‌ها
               </Link>
@@ -48,7 +33,7 @@ export default function Footer() {
             <li>
               <Link
                 href="/series"
-                className="hover:text-[var(--primary)] transition"
+                className="hover:text-[var(--primary)] transition rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
               >
                 سریال‌ها
               </Link>
@@ -56,7 +41,7 @@ export default function Footer() {
             <li>
               <Link
                 href="/blog"
-                className="hover:text-[var(--primary)] transition"
+                className="hover:text-[var(--primary)] transition rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
               >
                 وبلاگ
               </Link>
@@ -70,7 +55,7 @@ export default function Footer() {
             <li>
               <Link
                 href="/login"
-                className="hover:text-[var(--primary)] transition"
+                className="hover:text-[var(--primary)] transition rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
               >
                 ورود / ثبت نام
               </Link>
@@ -78,7 +63,7 @@ export default function Footer() {
             <li>
               <Link
                 href="/profile"
-                className="hover:text-[var(--primary)] transition"
+                className="hover:text-[var(--primary)] transition rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
               >
                 پروفایل من
               </Link>
@@ -86,7 +71,7 @@ export default function Footer() {
             <li>
               <Link
                 href="/pricing"
-                className="hover:text-[var(--primary)] transition"
+                className="hover:text-[var(--primary)] transition rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
               >
                 خرید اشتراک
               </Link>
@@ -94,7 +79,7 @@ export default function Footer() {
             <li>
               <Link
                 href="/requests"
-                className="hover:text-[var(--primary)] transition"
+                className="hover:text-[var(--primary)] transition rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
               >
                 درخواست فیلم
               </Link>
@@ -102,14 +87,6 @@ export default function Footer() {
           </ul>
         </div>
 
-        <div>
-          <h4 className="text-white font-bold mb-4">تماس با ما</h4>
-          <ul className="space-y-2 text-sm">
-            <li>ایمیل: support@irflix.com</li>
-            <li>تلفن: ۰۲۱-۱۲۳۴۵۶۷۸</li>
-            <li>آدرس: تهران، خیابان ولیعصر، برج فناوری</li>
-          </ul>
-        </div>
       </div>
       <div className="border-t border-gray-800 mt-12 pt-8 text-center text-xs">
         &copy; {new Date().getFullYear()} تمامی حقوق برای IRFLIX محفوظ است.

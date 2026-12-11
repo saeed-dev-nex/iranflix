@@ -3,6 +3,47 @@ import fs from 'fs';
 import path from 'path';
 import { promisify } from 'util';
 import AppError from '../../common/utils/AppError.js';
+import { assertPublicUrl } from '../../common/utils/ssrf.js';
+import logger from '../../common/utils/logger.js';
+
+// Ingest hardening (audit M6): one transcode at a time in-process, hard
+// timeout, http(s)-only public input URLs, traversal-proof output names.
+const MAX_CONCURRENT_INGEST = 1;
+const INGEST_TIMEOUT_MS = 30 * 60 * 1000;
+let activeIngests = 0;
+const ingestQueue = [];
+const acquireIngestSlot = () =>
+  new Promise((resolve) => {
+    const tryAcquire = () => {
+      if (activeIngests < MAX_CONCURRENT_INGEST) {
+        activeIngests += 1;
+        resolve();
+      } else {
+        ingestQueue.push(tryAcquire);
+      }
+    };
+    tryAcquire();
+  });
+const releaseIngestSlot = () => {
+  activeIngests -= 1;
+  const next = ingestQueue.shift();
+  if (next) next();
+};
+
+export const sanitizeIngestName = (name) => {
+  const clean = String(name || '')
+    .replace(/[^a-zA-Z0-9._-]+/g, '-')
+    .replace(/\.{2,}/g, '.')
+    .replace(/^[.-]+|[.-]+$/g, '')
+    .slice(0, 100);
+  if (!clean) throw new AppError('نام فیلم برای پردازش نامعتبر است', 400);
+  return clean;
+};
+
+const assertIngestUrl = async (url) => {
+  // assertPublicUrl enforces http/https + public-IP DNS resolution.
+  await assertPublicUrl(url);
+};
 
 // Ensure ffmpeg is available in path or set path manually if needed
 // ffmpeg.setFfmpegPath('/path/to/ffmpeg');
@@ -13,6 +54,7 @@ const probe = promisify(ffmpeg.ffprobe);
  * 1. Probe the remote file
  */
 export const probeFile = async (url) => {
+  await assertIngestUrl(url);
   try {
     const data = await probe(url);
     const audioStreams = data.streams.filter((s) => s.codec_type === 'audio');
@@ -37,7 +79,7 @@ export const probeFile = async (url) => {
       })),
     };
   } catch (error) {
-    console.error('Probe Error:', error);
+    logger.error('Probe error', error);
     throw new AppError('Failed to probe video file', 500);
   }
 };
@@ -83,19 +125,24 @@ export const transcodeToHLS = (inputUrl, outputDir, fileName) => {
       ])
       .output(path.join(outputDir, `${fileName}.m3u8`))
       .on('start', (cmd) => {
-        console.log('FFmpeg started:', cmd);
+        logger.info('FFmpeg started');
       })
-      .on('progress', (progress) => {
-        console.log(`Processing: ${progress.percent}% done`);
-      })
+      .on('progress', () => {})
       .on('end', () => {
-        console.log('Transcoding finished');
+        logger.info('Transcoding finished');
         resolve(path.join(outputDir, `${fileName}.m3u8`));
       })
       .on('error', (err) => {
-        console.error('Transcoding error:', err);
+        logger.error('Transcoding error', err);
         reject(err);
       });
+
+    const timer = setTimeout(() => {
+      command.kill('SIGKILL');
+      reject(new AppError('پردازش ویدیو بیش از حد طول کشید', 504));
+    }, INGEST_TIMEOUT_MS);
+    command.on('end', () => clearTimeout(timer));
+    command.on('error', () => clearTimeout(timer));
 
     command.run();
   });
@@ -121,7 +168,7 @@ export const extractSubtitles = async (inputUrl, outputDir, fileName) => {
   for (const sub of info.subtitles) {
     const lang = sub.language;
     const index = sub.index;
-    const outName = `${fileName}_sub_${index}_${lang}.vtt`;
+    const outName = `${fileName}_sub_${index}_${String(lang).replace(/[^a-zA-Z0-9-]/g, '')}.vtt`;
     const outPath = path.join(outputDir, outName);
 
     await new Promise((resolve, reject) => {
@@ -150,10 +197,16 @@ export const extractSubtitles = async (inputUrl, outputDir, fileName) => {
  * Master function to process movie
  */
 export const processMovie = async (inputUrl, movieName) => {
-  const publicDir = path.join(process.cwd(), 'uploads', 'movies', movieName);
+  const safeName = sanitizeIngestName(movieName);
+  await assertIngestUrl(inputUrl);
+  const moviesRoot = path.join(process.cwd(), 'uploads', 'movies');
+  const publicDir = path.join(moviesRoot, safeName);
+  if (!publicDir.startsWith(moviesRoot + path.sep)) {
+    throw new AppError('مسیر خروجی نامعتبر است', 400);
+  }
 
-  console.log(`Starting processing for ${movieName}...`);
-
+  logger.info(`Starting ingest processing for ${safeName}`);
+  await acquireIngestSlot();
   try {
     // 1. Transcode Video + Audio
     const playlistPath = await transcodeToHLS(inputUrl, publicDir, 'master');
@@ -162,14 +215,16 @@ export const processMovie = async (inputUrl, movieName) => {
     const subtitles = await extractSubtitles(inputUrl, publicDir, 'master');
 
     return {
-      playlistUrl: `/uploads/movies/${movieName}/master.m3u8`,
+      playlistUrl: `/uploads/movies/${safeName}/master.m3u8`,
       subtitles: subtitles.map((s) => ({
         ...s,
-        url: `/uploads/movies/${movieName}/${path.basename(s.path)}`,
+        url: `/uploads/movies/${safeName}/${path.basename(s.path)}`,
       })),
     };
   } catch (error) {
-    console.error('Processing failed:', error);
+    logger.error('Ingest processing failed', error);
     throw error;
+  } finally {
+    releaseIngestSlot();
   }
 };

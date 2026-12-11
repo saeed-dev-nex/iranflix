@@ -23,7 +23,6 @@ export default function BlogCard({ post }: { post: BlogPost }) {
     (post.createdAt
       ? new Date(post.createdAt).toLocaleDateString('fa-IR')
       : '');
-  console.log(post);
 
   let authorName = 'ادمین';
   if (typeof post.author === 'object') {
@@ -40,8 +39,8 @@ export default function BlogCard({ post }: { post: BlogPost }) {
     <div className='bg-[#191919] rounded-lg overflow-hidden border border-gray-800 group hover:border-[var(--primary)] transition duration-300'>
       <div className='relative h-48 overflow-hidden'>
         <Image
-          src={post.image}
-          alt={post.title}
+          src={post.image || '/assets/images/placeholder.jpg'}
+          alt={post.title || ''}
           width={500}
           height={192}
           className='w-full h-full object-cover transition duration-500 group-hover:scale-110'
@@ -60,14 +59,14 @@ export default function BlogCard({ post }: { post: BlogPost }) {
           </span>
         </div>
         <h3 className='text-xl font-bold text-white mb-3 group-hover:text-[var(--primary)] transition'>
-          <Link href={`/blog/${postId}`}>{post.title}</Link>
+          <Link href={`/blog/${postId}`} className="rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]">{post.title}</Link>
         </h3>
         <p className='text-gray-400 text-sm line-clamp-3 mb-4'>
           {post.excerpt}
         </p>
         <Link
           href={`/blog/${postId}`}
-          className='text-[var(--primary)] text-sm font-bold hover:text-white transition'
+          className='text-[var(--primary)] text-sm font-bold hover:text-white transition rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]'
         >
           ادامه مطلب &larr;
         </Link>

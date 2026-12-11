@@ -1,5 +1,6 @@
 import * as SubtitleService from './subtitle.service.js';
 import AppError from '../../common/utils/AppError.js';
+import logger from '../../common/utils/logger.js';
 
 export const searchSubtitles = async (req, res, next) => {
   try {
@@ -47,7 +48,7 @@ export const autoMatchMovie = async (req, res, next) => {
 export const autoMatchSeason = async (req, res, next) => {
   try {
     const { seriesId, seasonNumber } = req.params;
-    console.log(
+    logger.info(
       `Auto matching for Series: ${seriesId}, Season: ${seasonNumber}`
     );
     const { language } = req.body;

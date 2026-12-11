@@ -17,6 +17,8 @@ import { useFormik } from "formik";
 import * as yup from "yup";
 import ConfirmModal from "./ConfirmModal";
 
+import { notifyError } from '../../utils/notify';
+
 interface Genre {
   _id: string;
   name: string;
@@ -68,7 +70,7 @@ const GenreModal = ({ open, onClose, onSuccess, genre }: GenreModalProps) => {
         });
         setImageUrl(res.data.url);
       } catch (error) {
-        console.error(error);
+        notifyError(error);
         setConfirmModal({
           open: true,
           title: "خطا",
@@ -103,7 +105,7 @@ const GenreModal = ({ open, onClose, onSuccess, genre }: GenreModalProps) => {
         formik.resetForm();
         setImageUrl("");
       } catch (error) {
-        console.error(error);
+        notifyError(error);
         setConfirmModal({
           open: true,
           title: "خطا",

@@ -2,12 +2,14 @@ import Person from './models/person.model.js';
 import Movie from './models/movie.model.js';
 import TVSeries from './models/tvSeries.model.js';
 import AppError from '../../common/utils/AppError.js';
+import { escapeRegex, pagination, pickSchemaFields } from '../../common/utils/security.js';
 
 // --- Create Person (Manual) ---
 export const createPerson = async (req, res, next) => {
   try {
-    if (!req.body.tmdb_id) delete req.body.tmdb_id;
-    const newPerson = await Person.create(req.body);
+    const data = pickSchemaFields(Person, req.body);
+    if (!data.tmdb_id) delete data.tmdb_id;
+    const newPerson = await Person.create(data);
 
     res.status(201).json({
       success: true,
@@ -21,13 +23,15 @@ export const createPerson = async (req, res, next) => {
 // --- Get All Persons ---
 export const getAllPersons = async (req, res, next) => {
   try {
-    const { search, page = 1, limit = 20 } = req.query;
+    const { search } = req.query;
+    const { page, limit, skip } = pagination(req.query);
     const query = {};
 
     if (search) {
+      const rx = escapeRegex(String(search).slice(0, 100));
       query.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { original_name: { $regex: search, $options: 'i' } },
+        { name: { $regex: rx, $options: 'i' } },
+        { original_name: { $regex: rx, $options: 'i' } },
       ];
     }
 
@@ -37,8 +41,8 @@ export const getAllPersons = async (req, res, next) => {
 
     const persons = await Person.find(query)
       .sort({ popularity: -1 })
-      .skip((page - 1) * limit)
-      .limit(limit * 1);
+      .skip(skip)
+      .limit(limit);
 
     const count = await Person.countDocuments(query);
 
@@ -95,7 +99,7 @@ export const getPerson = async (req, res, next) => {
 // --- Update Person ---
 export const updatePerson = async (req, res, next) => {
   try {
-    const person = await Person.findByIdAndUpdate(req.params.id, req.body, {
+    const person = await Person.findByIdAndUpdate(req.params.id, pickSchemaFields(Person, req.body), {
       new: true,
       runValidators: true,
     });

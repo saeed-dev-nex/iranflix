@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FaPlay, FaClock } from "react-icons/fa";
+import { FaClock } from "react-icons/fa";
 
 export default function FeaturedSection({ posts }: { posts: any[] }) {
   if (!posts || posts.length === 0) return null;
@@ -14,8 +14,8 @@ export default function FeaturedSection({ posts }: { posts: any[] }) {
       {/* Large Featured Post */}
       <div className="md:col-span-2 md:row-span-2 relative group overflow-hidden rounded-lg">
         <img
-          src={mainPost.image}
-          alt={mainPost.title}
+          src={mainPost.image || '/assets/images/placeholder.jpg'}
+          alt={mainPost.title || ''}
           className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent" />
@@ -24,7 +24,7 @@ export default function FeaturedSection({ posts }: { posts: any[] }) {
             {mainPost.category}
           </span>
           <h2 className="text-2xl md:text-3xl font-bold text-white mb-2 leading-tight group-hover:text-[#f5c518] transition-colors">
-            <Link href={`/blog/${mainPost.id || mainPost._id}`}>{mainPost.title}</Link>
+            <Link href={`/blog/${mainPost.id || mainPost._id}`} className="rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]">{mainPost.title}</Link>
           </h2>
           <div className="flex items-center text-gray-300 text-sm gap-4">
             <span className="flex items-center gap-1">
@@ -42,8 +42,8 @@ export default function FeaturedSection({ posts }: { posts: any[] }) {
             className="relative group overflow-hidden rounded-lg h-48 md:h-auto"
           >
             <img
-              src={post.image}
-              alt={post.title}
+              src={post.image || '/assets/images/placeholder.jpg'}
+              alt={post.title || ''}
               className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" />
@@ -52,7 +52,7 @@ export default function FeaturedSection({ posts }: { posts: any[] }) {
                 {post.category}
               </span>
               <h3 className="text-sm md:text-base font-bold text-white leading-snug group-hover:text-[var(--primary)] transition-colors line-clamp-2">
-                <Link href={`/blog/${post.id || post._id}`}>{post.title}</Link>
+                <Link href={`/blog/${post.id || post._id}`} className="rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]">{post.title}</Link>
               </h3>
             </div>
           </div>

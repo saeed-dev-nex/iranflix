@@ -6,6 +6,7 @@ import aiService from '../../common/services/ai.service.js';
 import recommendationService from '../../common/services/recommendation.service.js';
 import Genre from '../genres/genre.model.js';
 import Person from '../movies/models/person.model.js';
+import logger from '../../common/utils/logger.js';
 
 class PageComposerService {
   async getComposedHomepage(userId) {
@@ -46,7 +47,7 @@ class PageComposerService {
             populate: { path: 'series_ref', strictPopulate: false },
           });
       } catch (userErr) {
-        console.error('Failed to fetch user profile for homepage:', userErr);
+        logger.error('Failed to fetch user profile for homepage:', userErr);
         // Fallback to null user (guest mode) to prevent 500
         user = null;
       }
@@ -90,7 +91,7 @@ class PageComposerService {
           }
           return result;
         } catch (widgetError) {
-          console.error(
+          logger.error(
             `Failed to hydrate widget ${widget.type}:`,
             widgetError
           );
@@ -102,7 +103,7 @@ class PageComposerService {
     // Filter out nulls (failed smart widgets)
     const finalWidgets = composedWidgets.filter(Boolean);
 
-    console.log(
+    logger.info(
       'Composed Widgets Preview:',
       finalWidgets.map((w) => w.type)
     );
@@ -378,7 +379,7 @@ class PageComposerService {
 
       // --- 5. DailySuggestion ---
       if (type === 'DailySuggestion') {
-        console.log(
+        logger.info(
           'DailySuggestion: Processing widget, user:',
           user ? user._id : 'GUEST'
         );
@@ -607,7 +608,7 @@ class PageComposerService {
         // Fallback for authenticated users if AI mode didn't return data (e.g. strict filtering left 0)
         // Or if error occurred above
         if (data.length === 0 && user && !movieId) {
-          console.log(
+          logger.info(
             'DailySuggestion: AI mode did not return data for user, using fallback'
           );
           const baseQuery = {
@@ -691,7 +692,7 @@ class PageComposerService {
         }
       }
     } catch (err) {
-      console.error('Error populating standard widget:', widget.id, err);
+      logger.error('Error populating standard widget:', widget.id, err);
     }
 
     return { ...widget, data };
@@ -710,7 +711,7 @@ class PageComposerService {
           widget.settings?.contentType
         );
       } catch (err) {
-        console.error('Smart Widget Error:', err);
+        logger.error('Smart Widget Error:', err);
       }
     }
 

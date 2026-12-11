@@ -22,6 +22,8 @@ import axios from '../config/axios';
 import { useSocket } from '../context/SocketContext';
 import RefreshButton from '../components/shared/RefreshButton';
 
+import { notifyError } from '../utils/notify';
+
 interface Message {
   _id: string;
   sender: { _id: string; username: string; avatar: string };
@@ -42,6 +44,7 @@ const ChatPage = () => {
   const [messages, setMessages] = useState<Message[]>([]);
   const [newMessage, setNewMessage] = useState('');
   const [admins, setAdmins] = useState<User[]>([]);
+  const [contactSearch, setContactSearch] = useState('');
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const messagesEndRef = useRef<null | HTMLDivElement>(null);
   const { user } = useAppSelector((state) => state.auth);
@@ -66,15 +69,30 @@ const ChatPage = () => {
     }
   }, [selectedUser, unreadCounts]);
 
+  // Contacts: admins + regular users (backend lets superadmin message anyone).
   const fetchAdmins = async () => {
     try {
-      const res = await axios.get('/users/admins');
-      // Filter out self
-      setAdmins(res.data.data.filter((u: User) => u._id !== user?._id));
+      const [adminRes, userRes] = await Promise.all([
+        axios.get('/users/admins', { params: { page: 1, limit: 100 } }),
+        axios.get('/users', { params: { page: 1, limit: 100 } }),
+      ]);
+      const merged = new Map<string, User>();
+      [...adminRes.data.data, ...userRes.data.data].forEach((u: User) => {
+        if (u._id !== user?._id) merged.set(u._id, u);
+      });
+      setAdmins([...merged.values()]);
     } catch (error) {
-      console.error(error);
+      notifyError(error);
     }
   };
+
+  const visibleContacts = contactSearch.trim()
+    ? admins.filter((u) =>
+        `${u.username} ${u.firstName ?? ''} ${u.lastName ?? ''} ${u.role}`
+          .toLowerCase()
+          .includes(contactSearch.trim().toLowerCase())
+      )
+    : admins;
 
   const fetchMessages = async () => {
     try {
@@ -84,7 +102,7 @@ const ChatPage = () => {
       const res = await axios.get(url);
       setMessages(res.data.data);
     } catch (error) {
-      console.error(error);
+      notifyError(error);
     }
   };
 
@@ -118,7 +136,7 @@ const ChatPage = () => {
     if (!newMessage.trim()) return;
 
     try {
-      const data: any = { message: newMessage };
+      const data: { message: string; receiver?: string } = { message: newMessage };
       if (isSuperAdmin && selectedUser) {
         data.receiver = selectedUser._id;
       }
@@ -127,7 +145,7 @@ const ChatPage = () => {
       setNewMessage('');
       fetchMessages();
     } catch (error) {
-      console.error(error);
+      notifyError(error);
     }
   };
 
@@ -146,11 +164,20 @@ const ChatPage = () => {
         >
           <Box sx={{ p: 2, borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
             <Typography variant='h6' fontWeight='bold'>
-              ادمین‌ها
+              مخاطب‌ها (ادمین‌ها و کاربران)
             </Typography>
+            <TextField
+              size='small'
+              fullWidth
+              label='جستجوی مخاطب'
+              value={contactSearch}
+              onChange={(e) => setContactSearch(e.target.value)}
+              inputProps={{ 'aria-label': 'جستجوی مخاطب' }}
+              sx={{ mt: 1 }}
+            />
           </Box>
           <List sx={{ flexGrow: 1, overflowY: 'auto' }}>
-            {admins.map((admin) => {
+            {visibleContacts.map((admin) => {
               const isOnline = onlineUsers.includes(admin._id);
               const unread = unreadCounts[admin._id] || 0;
 
@@ -245,7 +272,7 @@ const ChatPage = () => {
                         }`.trim()
                       : selectedUser.username
                   }`
-                : 'یک ادمین را انتخاب کنید'
+                : 'یک مخاطب را انتخاب کنید'
               : 'چت با سوپر ادمین'}
           </Typography>
           <RefreshButton onClick={handleRefresh} />
@@ -342,7 +369,7 @@ const ChatPage = () => {
               '& fieldset': { border: 'none' },
             }}
           />
-          <IconButton
+          <IconButton aria-label='ارسال'
             type='submit'
             disabled={isSuperAdmin && !selectedUser}
             sx={{

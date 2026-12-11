@@ -27,6 +27,8 @@ import api from '../config/axios';
 import RefreshButton from '../components/shared/RefreshButton';
 import type { FinancialStats } from '../types';
 
+import { notifyError } from '../utils/notify';
+
 const FinancialPage = () => {
   const [stats, setStats] = useState<FinancialStats | null>(null);
   const [loading, setLoading] = useState(true);
@@ -36,7 +38,7 @@ const FinancialPage = () => {
       const { data } = await api.get('/admin/financials/stats');
       setStats(data.data);
     } catch (err) {
-      console.error(err);
+      notifyError(err);
     } finally {
       setLoading(false);
     }

@@ -40,7 +40,7 @@ export default function AlertModal() {
             {/* Close Button */}
             <button
               onClick={closeAlert}
-              className="absolute top-4 left-4 text-gray-400 hover:text-white transition"
+              aria-label="بستن" className="absolute top-4 left-4 text-gray-400 hover:text-white transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 rounded"
             >
               <FaTimes />
             </button>
@@ -54,6 +54,14 @@ export default function AlertModal() {
                 {alert.message}
               </p>
 
+              {alert.onConfirm && (
+                <button
+                  onClick={closeAlert}
+                  className="w-full py-2.5 rounded-lg font-bold text-gray-300 bg-white/10 hover:bg-white/20 transition mb-2"
+                >
+                  انصراف
+                </button>
+              )}
               <button
                 onClick={() => {
                   if (alert.onConfirm) alert.onConfirm();
@@ -69,7 +77,7 @@ export default function AlertModal() {
                     : "bg-blue-600 hover:bg-blue-700"
                 }`}
               >
-                متوجه شدم
+                {alert.onConfirm ? 'تأیید' : 'متوجه شدم'}
               </button>
             </div>
           </motion.div>

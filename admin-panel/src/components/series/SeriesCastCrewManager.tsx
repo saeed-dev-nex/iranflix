@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { notifyError } from '../../utils/notify';
 import {
   Box,
   Button,
@@ -17,11 +18,69 @@ import {
   DragIndicator as DragIcon,
 } from '@mui/icons-material';
 import {
-  DragDropContext,
-  Droppable,
-  Draggable,
-  type DropResult,
-} from '@hello-pangea/dnd';
+  DndContext,
+  PointerSensor,
+  KeyboardSensor,
+  useSensor,
+  useSensors,
+  closestCenter,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+
+/** One draggable row (dnd-kit sortable), replacing @hello-pangea/dnd. */
+const SortableRow: React.FC<{
+  id: string;
+  children: React.ReactNode;
+}> = ({ id, children }) => {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id });
+  return (
+    <Box
+      ref={setNodeRef}
+      sx={{
+        display: 'flex',
+        alignItems: 'center',
+        mb: 1,
+        p: 1,
+        bgcolor: 'background.default',
+        borderRadius: 1,
+        transform: CSS.Transform.toString(transform),
+        transition,
+        opacity: isDragging ? 0.6 : 1,
+      }}
+    >
+      <Box
+        {...attributes}
+        {...listeners}
+        aria-label='جابه‌جایی با کشیدن'
+        sx={{
+          mr: 1,
+          display: 'flex',
+          alignItems: 'center',
+          cursor: 'grab',
+          touchAction: 'none',
+        }}
+      >
+        <DragIcon color='action' />
+      </Box>
+      {children}
+    </Box>
+  );
+};
 import axios from '../../config/axios';
 import CreateActorModal from '../shared/CreateActorModal';
 
@@ -91,7 +150,7 @@ const SeriesCastCrewManager: React.FC<SeriesCastCrewManagerProps> = ({
           .then((res) => {
             setPersonOptions(res.data.data);
           })
-          .catch((err) => console.error(err))
+          .catch((err) => notifyError(err))
           .finally(() => setSearching(false));
       }
     }, 500);
@@ -134,34 +193,29 @@ const SeriesCastCrewManager: React.FC<SeriesCastCrewManagerProps> = ({
     onCrewChange(newCrew);
   };
 
-  const onDragEnd = (result: DropResult) => {
-    if (!result.destination) return;
+  const sensors = useSensors(
+    useSensor(PointerSensor),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
 
-    const { source, destination } = result;
-
-    if (
-      source.droppableId === 'cast-list' &&
-      destination.droppableId === 'cast-list'
-    ) {
-      const items = Array.from(cast);
-      const [reorderedItem] = items.splice(source.index, 1);
-      items.splice(destination.index, 0, reorderedItem);
-
-      // Update 'order' property for all items
-      const updatedItems = items.map((item, index) => ({
+  const onDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const [list, fromRaw] = String(active.id).split('-');
+    const [, toRaw] = String(over.id).split('-');
+    const from = Number(fromRaw);
+    const to = Number(toRaw);
+    if (Number.isNaN(from) || Number.isNaN(to)) return;
+    if (list === 'cast') {
+      const items = arrayMove(cast, from, to).map((item, index) => ({
         ...item,
         order: index,
       }));
-
-      onCastChange(updatedItems);
-    } else if (
-      source.droppableId === 'crew-list' &&
-      destination.droppableId === 'crew-list'
-    ) {
-      const items = Array.from(crew);
-      const [reorderedItem] = items.splice(source.index, 1);
-      items.splice(destination.index, 0, reorderedItem);
-      onCrewChange(items);
+      onCastChange(items);
+    } else if (list === 'crew') {
+      onCrewChange(arrayMove(crew, from, to));
     }
   };
 
@@ -177,7 +231,7 @@ const SeriesCastCrewManager: React.FC<SeriesCastCrewManagerProps> = ({
         </Button>
       </Box>
 
-      <DragDropContext onDragEnd={onDragEnd}>
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <Grid container spacing={4}>
           {/* CAST SECTION */}
           <Grid size={{ xs: 12, md: 6 }}>
@@ -195,7 +249,7 @@ const SeriesCastCrewManager: React.FC<SeriesCastCrewManagerProps> = ({
                 </Typography>
                 <Autocomplete
                   options={personOptions}
-                  getOptionLabel={(option) => option.name || 'Unknown'}
+                  getOptionLabel={(option) => option.name || 'نامشخص'}
                   loading={searching}
                   fullWidth
                   onInputChange={(_, value) => setSearchQuery(value)}
@@ -267,49 +321,18 @@ const SeriesCastCrewManager: React.FC<SeriesCastCrewManagerProps> = ({
               </Box>
 
               {/* List */}
-              <Droppable droppableId='cast-list'>
-                {(provided) => (
-                  <Box
-                    {...provided.droppableProps}
-                    ref={provided.innerRef}
-                    sx={{ maxHeight: 600, overflowY: 'auto' }}
-                  >
+              <SortableContext
+                items={cast.map((_, i) => 'cast-' + i)}
+                strategy={verticalListSortingStrategy}
+              >
+                <Box sx={{ maxHeight: 600, overflowY: 'auto' }}>
                     {cast.map((item, index) => {
                       const p =
                         typeof item.person === 'object'
                           ? item.person
-                          : ({ name: 'Unknown', _id: item.person } as Person);
+                          : ({ name: 'نامشخص', _id: item.person } as Person);
                       return (
-                        <Draggable
-                          key={p._id || `cast-${index}`}
-                          draggableId={`cast-${p._id || index}`}
-                          index={index}
-                        >
-                          {(provided) => (
-                            <Box
-                              ref={provided.innerRef}
-                              {...provided.draggableProps}
-                              sx={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                mb: 1,
-                                p: 1,
-                                bgcolor: 'background.default',
-                                borderRadius: 1,
-                                ...provided.draggableProps.style,
-                              }}
-                            >
-                              <Box
-                                {...provided.dragHandleProps}
-                                sx={{
-                                  mr: 1,
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  cursor: 'grab',
-                                }}
-                              >
-                                <DragIcon color='action' />
-                              </Box>
+                        <SortableRow key={'cast-' + index} id={'cast-' + index}>
                               <Avatar
                                 src={
                                   p.profile_path?.startsWith('http')
@@ -329,22 +352,18 @@ const SeriesCastCrewManager: React.FC<SeriesCastCrewManagerProps> = ({
                                   نقش: {item.character}
                                 </Typography>
                               </Box>
-                              <IconButton
+                              <IconButton aria-label='حذف'
                                 size='small'
                                 color='error'
                                 onClick={() => handleRemoveCast(index)}
                               >
                                 <DeleteIcon fontSize='small' />
                               </IconButton>
-                            </Box>
-                          )}
-                        </Draggable>
+                            </SortableRow>
                       );
                     })}
-                    {provided.placeholder}
-                  </Box>
-                )}
-              </Droppable>
+                </Box>
+              </SortableContext>
             </Paper>
           </Grid>
 
@@ -364,7 +383,7 @@ const SeriesCastCrewManager: React.FC<SeriesCastCrewManagerProps> = ({
                 </Typography>
                 <Autocomplete
                   options={personOptions}
-                  getOptionLabel={(option) => option.name || 'Unknown'}
+                  getOptionLabel={(option) => option.name || 'نامشخص'}
                   loading={searching}
                   fullWidth
                   onInputChange={(_, value) => setSearchQuery(value)}
@@ -426,49 +445,18 @@ const SeriesCastCrewManager: React.FC<SeriesCastCrewManagerProps> = ({
               </Box>
 
               {/* List */}
-              <Droppable droppableId='crew-list'>
-                {(provided) => (
-                  <Box
-                    {...provided.droppableProps}
-                    ref={provided.innerRef}
-                    sx={{ maxHeight: 600, overflowY: 'auto' }}
-                  >
+              <SortableContext
+                items={crew.map((_, i) => 'crew-' + i)}
+                strategy={verticalListSortingStrategy}
+              >
+                <Box sx={{ maxHeight: 600, overflowY: 'auto' }}>
                     {crew.map((item, index) => {
                       const p =
                         typeof item.person === 'object'
                           ? item.person
-                          : ({ name: 'Unknown', _id: item.person } as Person);
+                          : ({ name: 'نامشخص', _id: item.person } as Person);
                       return (
-                        <Draggable
-                          key={p._id || `crew-${index}`}
-                          draggableId={`crew-${p._id || index}`}
-                          index={index}
-                        >
-                          {(provided) => (
-                            <Box
-                              ref={provided.innerRef}
-                              {...provided.draggableProps}
-                              sx={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                mb: 1,
-                                p: 1,
-                                bgcolor: 'background.default',
-                                borderRadius: 1,
-                                ...provided.draggableProps.style,
-                              }}
-                            >
-                              <Box
-                                {...provided.dragHandleProps}
-                                sx={{
-                                  mr: 1,
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  cursor: 'grab',
-                                }}
-                              >
-                                <DragIcon color='action' />
-                              </Box>
+                        <SortableRow key={'crew-' + index} id={'crew-' + index}>
                               <Avatar
                                 src={
                                   p.profile_path?.startsWith('http')
@@ -488,26 +476,22 @@ const SeriesCastCrewManager: React.FC<SeriesCastCrewManagerProps> = ({
                                   Creator
                                 </Typography>
                               </Box>
-                              <IconButton
+                              <IconButton aria-label='حذف'
                                 size='small'
                                 color='error'
                                 onClick={() => handleRemoveCrew(index)}
                               >
                                 <DeleteIcon fontSize='small' />
                               </IconButton>
-                            </Box>
-                          )}
-                        </Draggable>
+                            </SortableRow>
                       );
                     })}
-                    {provided.placeholder}
-                  </Box>
-                )}
-              </Droppable>
+                </Box>
+              </SortableContext>
             </Paper>
           </Grid>
         </Grid>
-      </DragDropContext>
+      </DndContext>
 
       <CreateActorModal
         open={createActorOpen}

@@ -144,14 +144,14 @@ const ActorsPage = () => {
                 transition: 'opacity 0.2s',
               }}
             >
-              <IconButton
+              <IconButton aria-label='ویرایش'
                 size='small'
                 onClick={() => handleEdit(actor)}
                 sx={{ color: '#00F0FF', bgcolor: 'rgba(255,255,255,0.1)' }}
               >
                 <PencilSimple />
               </IconButton>
-              <IconButton
+              <IconButton aria-label='حذف'
                 size='small'
                 sx={{ color: '#FF1744', bgcolor: 'rgba(255,255,255,0.1)' }}
                 onClick={() => deleteHandler(actor._id)}
@@ -192,14 +192,14 @@ const ActorsPage = () => {
             </Typography>
           </Box>
           <Stack direction='row' spacing={1}>
-            <IconButton
+            <IconButton aria-label='ویرایش'
               size='small'
               onClick={() => handleEdit(actor)}
               sx={{ color: '#00F0FF', bgcolor: 'rgba(0, 240, 255, 0.1)' }}
             >
               <PencilSimple />
             </IconButton>
-            <IconButton
+            <IconButton aria-label='حذف'
               size='small'
               onClick={() => deleteHandler(actor._id)}
               sx={{ color: '#FF1744', bgcolor: 'rgba(255, 23, 68, 0.1)' }}

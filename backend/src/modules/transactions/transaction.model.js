@@ -51,4 +51,6 @@ const transactionSchema = new mongoose.Schema(
 
 const Transaction = mongoose.model('Transaction', transactionSchema);
 
+transactionSchema.index({ user: 1, createdAt: -1 });
+
 export default Transaction;

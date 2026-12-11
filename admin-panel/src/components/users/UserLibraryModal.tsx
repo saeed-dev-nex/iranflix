@@ -21,6 +21,7 @@ import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import axios from '../../config/axios';
 import { toast } from 'react-hot-toast';
+import ConfirmModal from '../shared/ConfirmModal';
 
 interface UserLibraryModalProps {
   open: boolean;
@@ -38,6 +39,7 @@ const UserLibraryModal = ({
   const [playlists, setPlaylists] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [expandedPlaylist, setExpandedPlaylist] = useState<string | null>(null);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
 
   useEffect(() => {
     if (open && userId) {
@@ -53,21 +55,22 @@ const UserLibraryModal = ({
         setPlaylists(res.data.data);
       }
     } catch (error) {
-      console.error(error);
       toast.error('خطا در دریافت لیست پخش کاربر');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleDeletePlaylist = async (playlistId: string) => {
-    if (!window.confirm('آیا از حذف این لیست اطمینان دارید؟')) return;
+  const handleDeletePlaylist = (playlistId: string) => setDeleteId(playlistId);
+
+  const confirmDeletePlaylist = async () => {
+    if (!deleteId) return;
     try {
-      await axios.delete(`/playlists/admin/${playlistId}`);
+      await axios.delete(`/playlists/admin/${deleteId}`);
+      setDeleteId(null);
       toast.success('لیست پخش حذف شد');
       fetchUserPlaylists();
     } catch (err) {
-      console.error(err);
       toast.error('خطا در حذف لیست پخش');
     }
   };
@@ -152,7 +155,7 @@ const UserLibraryModal = ({
                                   ? `https://image.tmdb.org/t/p/w200${item.contentId.poster_path}`
                                   : '/placeholder.jpg'
                               }
-                              alt='poster'
+                              alt='پوستر محتوا'
                               className='w-10 h-14 object-cover rounded'
                             />
                             <div>
@@ -191,6 +194,15 @@ const UserLibraryModal = ({
           بستن
         </Button>
       </DialogActions>
+      <ConfirmModal
+        open={!!deleteId}
+        onClose={() => setDeleteId(null)}
+        onConfirm={confirmDeletePlaylist}
+        title='حذف لیست پخش'
+        message='آیا از حذف این لیست اطمینان دارید؟'
+        confirmText='حذف'
+        type='error'
+      />
     </Dialog>
   );
 };

@@ -12,6 +12,7 @@ import Plan from '../subscription/plan.model.js';
 import Coupon from '../coupons/coupon.model.js';
 import Transaction from '../transactions/transaction.model.js';
 import AppError from '../../common/utils/AppError.js';
+import { pickSchemaFields } from '../../common/utils/security.js';
 
 export const getDashboardStats = catchAsync(async (req, res, next) => {
   const role = req.user.role;
@@ -532,13 +533,13 @@ export const getAdminPlans = catchAsync(async (req, res, next) => {
 
 export const updatePlan = catchAsync(async (req, res, next) => {
   const { id } = req.params; // Plan ID string like 'Gold'
-  const updateData = { ...req.body };
-  delete updateData._id;
+  // Allowlist schema fields; the plan's string id is its identity and
+  // cannot be renamed through update.
+  const updateData = pickSchemaFields(Plan, req.body, ['id']);
 
   const plan = await Plan.findOneAndUpdate({ id }, updateData, {
     new: true,
-    // Disable strict validation on partial updates; required fields are enforced on creation only
-    runValidators: false,
+    runValidators: true,
   });
 
   if (!plan) return next(new AppError('پلن یافت نشد', 404));
@@ -549,7 +550,7 @@ export const updatePlan = catchAsync(async (req, res, next) => {
 // --- Coupon Management ---
 
 export const createCoupon = catchAsync(async (req, res, next) => {
-  const coupon = await Coupon.create(req.body);
+  const coupon = await Coupon.create(pickSchemaFields(Coupon, req.body, ['usedCount']));
   res.status(201).json({ status: 'success', data: coupon });
 });
 
@@ -604,8 +605,11 @@ export const getFinancialStats = catchAsync(async (req, res, next) => {
 export const translateText = catchAsync(async (req, res, next) => {
   const { text } = req.body;
 
-  if (!text) {
+  if (typeof text !== 'string' || !text.trim()) {
     return next(new AppError('متن برای ترجمه الزامی است', 400));
+  }
+  if (text.length > 5000) {
+    return next(new AppError('متن برای ترجمه بیش از حد طولانی است (حداکثر ۵۰۰۰ نویسه)', 400));
   }
 
   // Directly use generic AI service

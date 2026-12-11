@@ -2,6 +2,7 @@ import Episode from './models/episode.model.js';
 import TVSeries from './models/tvSeries.model.js';
 import AppError from '../../common/utils/AppError.js';
 import { applyStreamEntitlement } from '../../common/utils/entitlement.js';
+import { pickSchemaFields } from '../../common/utils/security.js';
 
 const catchAsync = (fn) => (req, res, next) => fn(req, res, next).catch(next);
 
@@ -13,8 +14,8 @@ export const createEpisode = catchAsync(async (req, res, next) => {
   const series = await TVSeries.findById(seriesId);
   if (!series) return next(new AppError('Series not found', 404));
 
-  // Set series ref
-  req.body.series_ref = seriesId;
+  const data = pickSchemaFields(Episode, req.body, ['series_ref']);
+  data.series_ref = seriesId;
 
   // Check if episode already exists
   const existingEpisode = await Episode.findOne({
@@ -27,7 +28,7 @@ export const createEpisode = catchAsync(async (req, res, next) => {
     return next(new AppError('This episode already exists', 400));
   }
 
-  const created = await Episode.create(req.body);
+  const created = await Episode.create(data);
   const newEpisode = await Episode.findById(created._id).select(
     '+stream_links +video_source'
   );
@@ -100,7 +101,7 @@ export const getEpisode = catchAsync(async (req, res, next) => {
 
 // --- Update Episode ---
 export const updateEpisode = catchAsync(async (req, res, next) => {
-  const episode = await Episode.findByIdAndUpdate(req.params.id, req.body, {
+  const episode = await Episode.findByIdAndUpdate(req.params.id, pickSchemaFields(Episode, req.body, ['series_ref']), {
     new: true,
     runValidators: true,
   }).select('+stream_links +video_source');

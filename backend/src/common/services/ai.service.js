@@ -1,13 +1,24 @@
 import Groq from 'groq-sdk';
+import logger from '../utils/logger.js';
 
 class AIService {
   constructor() {
     this.apiKey = process.env.GROQ_API_KEY;
     this.baseURL = process.env.GROQ_BASE_URL; // Support custom base URL for proxies
+    // The API key is sent to this host: refuse plaintext/non-URL values
+    // so a misconfiguration can't leak it over http (audit M10).
+    if (this.baseURL) {
+      try {
+        if (new URL(this.baseURL).protocol !== 'https:') throw new Error();
+      } catch {
+        logger.warn('GROQ_BASE_URL must be an https URL; ignoring it.');
+        this.baseURL = undefined;
+      }
+    }
     this.modelName = 'llama-3.1-8b-instant';
 
     if (!this.apiKey) {
-      console.warn('⚠️ GROQ_API_KEY is not set. AI features will not work.');
+      logger.warn('⚠️ GROQ_API_KEY is not set. AI features will not work.');
     } else {
       const config = { apiKey: this.apiKey };
       if (this.baseURL) {
@@ -61,16 +72,16 @@ class AIService {
         const json = JSON.parse(translatedText);
         return json.persian_text ? json.persian_text.trim() : text;
       } catch (e) {
-        console.warn('JSON Parse error in translation:', e);
+        logger.warn('JSON Parse error in translation:', e);
         return translatedText ? translatedText.trim() : text;
       }
     } catch (error) {
       if (error?.status === 403 || error?.message?.includes('403')) {
-        console.error(
+        logger.error(
           '❌ AI Translation Restricted (403): Access denied by Groq. If you are in a restricted region (e.g. Iran), please enable a VPN or use a proxy.'
         );
       } else {
-        console.error('AI Translation Error (Groq):', error.message);
+        logger.error('AI Translation Error (Groq):', error.message);
       }
       // Fallback to original text on error
       return text;
@@ -122,16 +133,16 @@ class AIService {
         const json = JSON.parse(translatedText);
         return json.persian_name ? json.persian_name.trim() : name;
       } catch (e) {
-        console.warn('JSON Parse error in name generation:', e);
+        logger.warn('JSON Parse error in name generation:', e);
         return translatedText ? translatedText.trim() : name;
       }
     } catch (error) {
       if (error?.status === 403 || error?.message?.includes('403')) {
-        console.error(
+        logger.error(
           '❌ AI Name Gen Restricted (403): Access denied. VPN required.'
         );
       } else {
-        console.error('AI Name Generation Error (Groq):', error.message);
+        logger.error('AI Name Generation Error (Groq):', error.message);
       }
       return name;
     }
@@ -166,7 +177,7 @@ class AIService {
       });
       return completion.choices[0]?.message?.content?.trim();
     } catch (error) {
-      console.error('AI Persona Gen Error:', error.message);
+      logger.error('AI Persona Gen Error:', error.message);
       return null;
     }
   }
@@ -217,7 +228,7 @@ class AIService {
       const json = JSON.parse(completion.choices[0]?.message?.content);
       return json.ranked_ids || [];
     } catch (error) {
-      console.error('AI Ranking Error:', error.message);
+      logger.error('AI Ranking Error:', error.message);
       return candidates.slice(0, 10).map((c) => c._id); // Fallback: original order
     }
   }

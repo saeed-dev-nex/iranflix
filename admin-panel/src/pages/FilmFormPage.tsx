@@ -32,6 +32,8 @@ import StreamLinksInput, {
 } from '../components/shared/StreamLinksInput';
 import SubtitleManager from '../components/series/SeasonSubtitleManager';
 
+import { toast } from '../utils/notify';
+
 const validationSchema = yup.object({
   title: yup.string().required('عنوان الزامی است'),
   slug: yup.string().required('اسلاگ الزامی است'),
@@ -99,9 +101,8 @@ const FilmFormPage = () => {
             subtitles: movie.subtitles || [],
           });
         })
-        .catch((err) => {
-          console.error(err);
-          alert('خطا در دریافت اطلاعات فیلم');
+        .catch((_err) => {
+          toast.error('خطا در دریافت اطلاعات فیلم');
         })
         .finally(() => setLoading(false));
     }
@@ -116,7 +117,6 @@ const FilmFormPage = () => {
     if (user?.role === 'superadmin') {
       axios.get('/users/admins').then((res) => {
         // Filter for users with admin roles
-        console.log(res.data.data);
         const adminUsers = res.data.data.filter(
           (u: User) =>
             u.role === 'movie_admin' ||
@@ -124,7 +124,6 @@ const FilmFormPage = () => {
             u.role === 'blog_admin'
           // u.role.includes('admin')
         );
-        console.log(adminUsers);
         setAdmins(adminUsers);
       });
     }
@@ -150,9 +149,8 @@ const FilmFormPage = () => {
         navigate('/films');
       } catch (err) {
         const error = err as AxiosError<{ message: string }>;
-        console.error(error);
         const errorMsg = error.response?.data?.message || 'خطا در ذخیره سازی';
-        alert(errorMsg);
+        toast.error(errorMsg);
       } finally {
         setLoading(false);
       }
@@ -180,13 +178,12 @@ const FilmFormPage = () => {
           ...currentSubtitles,
           ...newSubtitles,
         ]);
-        alert(`${newSubtitles.length} زیرنویس جدید یافت و اضافه شد.`);
+        toast.success(`${newSubtitles.length} زیرنویس جدید یافت و اضافه شد.`);
       } else {
-        alert('زیرنویس جدیدی یافت نشد.');
+        toast.error('زیرنویس جدیدی یافت نشد.');
       }
     } catch (error: any) {
-      console.error(error);
-      alert(error.response?.data?.message || 'خطا در جستجوی زیرنویس');
+      toast.error(error.response?.data?.message || 'خطا در جستجوی زیرنویس');
     } finally {
       setSubtitleLoading(false);
     }
@@ -197,10 +194,9 @@ const FilmFormPage = () => {
     setTranslateLoading(true);
     try {
       const res = await axios.post(`/movies/${id}/translate-people`);
-      alert(res.data.message);
+      toast.error(res.data.message);
     } catch (error) {
-      console.error(error);
-      alert('خطا در ترجمه اسامی');
+      toast.error('خطا در ترجمه اسامی');
     } finally {
       setTranslateLoading(false);
     }

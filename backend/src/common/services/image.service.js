@@ -1,5 +1,6 @@
 import { v2 as cloudinary } from 'cloudinary';
 import dotenv from 'dotenv';
+import logger from '../utils/logger.js';
 
 dotenv.config();
 
@@ -34,7 +35,7 @@ class ImageService {
 
       return result.secure_url;
     } catch (error) {
-      console.error(`❌ Image Upload Failed for ${imageUrl}:`, error.message);
+      logger.error(`❌ Image Upload Failed for ${imageUrl}:`, error.message);
       // Fallback: If upload fails, keep the original TMDB URL to avoid breaking UI
       return imageUrl.startsWith('http')
         ? imageUrl

@@ -51,7 +51,6 @@ export default function InfinitePersonGrid({
         setHasMore(false);
       }
     } catch (error) {
-      console.error("Error loading more persons:", error);
     } finally {
       setLoading(false);
     }

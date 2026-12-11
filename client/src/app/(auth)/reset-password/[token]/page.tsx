@@ -4,6 +4,11 @@ import { useState, Suspense } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { FaLock } from "react-icons/fa";
 import api from "@/lib/axios";
+import {
+  faErrorMessage,
+  MIN_PASSWORD_LENGTH,
+  passwordStrength,
+} from "../../_shared";
 
 function ResetPasswordContent() {
   const router = useRouter();
@@ -17,6 +22,10 @@ function ResetPasswordContent() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      setError("رمز عبور باید حداقل ۸ کاراکتر باشد.");
+      return;
+    }
     if (password !== confirmPassword) {
       setError("رمز عبور و تکرار آن مطابقت ندارند.");
       return;
@@ -34,9 +43,9 @@ function ResetPasswordContent() {
           router.push("/login");
         }, 2000);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(
-        err.response?.data?.message || err.message || "Something went wrong"
+        faErrorMessage(err, "تغییر رمز عبور ناموفق بود. دوباره تلاش کنید.")
       );
     } finally {
       setLoading(false);
@@ -60,7 +69,7 @@ function ResetPasswordContent() {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <div>
           <label className="block text-gray-400 mb-1 text-sm">
             رمز عبور جدید
@@ -69,9 +78,14 @@ function ResetPasswordContent() {
             <FaLock className="absolute right-3 top-3 text-gray-500" />
             <input
               type="password"
+              name="password"
+              autoComplete="new-password"
+              minLength={MIN_PASSWORD_LENGTH}
+              dir="ltr"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full bg-[#141414] border border-gray-700 rounded p-2 pr-10 text-white focus:border-[var(--primary)] outline-none transition"
+              disabled={loading}
+              className="w-full bg-[#141414] border border-gray-700 rounded p-2 pr-10 text-white text-left focus:border-[var(--primary)] outline-none transition disabled:opacity-50"
               placeholder="******"
               required
             />
@@ -86,19 +100,35 @@ function ResetPasswordContent() {
             <FaLock className="absolute right-3 top-3 text-gray-500" />
             <input
               type="password"
+              name="confirmPassword"
+              autoComplete="new-password"
+              minLength={MIN_PASSWORD_LENGTH}
+              dir="ltr"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              className="w-full bg-[#141414] border border-gray-700 rounded p-2 pr-10 text-white focus:border-[var(--primary)] outline-none transition"
+              disabled={loading}
+              className="w-full bg-[#141414] border border-gray-700 rounded p-2 pr-10 text-white text-left focus:border-[var(--primary)] outline-none transition disabled:opacity-50"
               placeholder="******"
               required
             />
           </div>
         </div>
 
+        <p className="text-xs text-gray-500">
+          رمز عبور باید حداقل ۸ کاراکتر باشد؛ ترکیب حروف بزرگ و کوچک، رقم و
+          نماد آن را قوی‌تر می‌کند.
+          {password && (
+            <span className="text-gray-300">
+              {" "}
+              قدرت رمز عبور: {passwordStrength(password).label}
+            </span>
+          )}
+        </p>
+
         <button
           type="submit"
           disabled={loading}
-          className="w-full bg-[var(--primary)] hover:bg-red-700 text-white font-bold py-2 rounded transition duration-300"
+          className="w-full bg-[var(--primary)] hover:bg-red-700 text-white font-bold py-2 rounded transition duration-300 disabled:opacity-50"
         >
           {loading ? "لطفا صبر کنید..." : "تغییر رمز عبور"}
         </button>
@@ -115,7 +145,7 @@ export default function ResetPasswordPage() {
         backgroundImage: `linear-gradient(rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0.6)), url('/assets/images/login-bg.jpg')`,
       }}
     >
-      <Suspense fallback={<div className="text-white">Loading...</div>}>
+      <Suspense fallback={<div className="text-white">در حال بارگذاری...</div>}>
         <ResetPasswordContent />
       </Suspense>
     </div>

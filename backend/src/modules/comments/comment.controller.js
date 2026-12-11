@@ -6,6 +6,7 @@ import Blog from "../blog/blog.model.js";
 import AppError from "../../common/utils/AppError.js";
 import TVSeries from "../movies/models/tvSeries.model.js";
 import { pagination, stripHtml } from "../../common/utils/security.js";
+import logger from '../../common/utils/logger.js';
 
 // @desc    Add a comment
 // @route   POST /api/comments
@@ -117,7 +118,7 @@ export const getComments = async (req, res, next) => {
       data: rootComments,
     });
   } catch (error) {
-    console.error("Error in getComments:", error);
+    logger.error("Error in getComments:", error);
     next(error);
   }
 };

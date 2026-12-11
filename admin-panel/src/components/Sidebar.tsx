@@ -349,7 +349,7 @@ const Sidebar = ({
             justifyContent: collapsed ? 'center' : 'flex-end',
           }}
         >
-          <IconButton
+          <IconButton aria-label='بعدی'
             onClick={() => setCollapsed(!collapsed)}
             sx={{ color: 'text.secondary' }}
           >

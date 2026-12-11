@@ -8,7 +8,7 @@ import Person from './models/person.model.js';
 import personService from './person.service.js';
 import aiService from '../../common/services/ai.service.js';
 import { applyStreamEntitlement } from '../../common/utils/entitlement.js';
-import { escapeRegex, pagination } from '../../common/utils/security.js';
+import { escapeRegex, pagination, pickSchemaFields, forceDraftForScopedAdmin } from '../../common/utils/security.js';
 
 // Helper for async errors
 const catchAsync = (fn) => (req, res, next) => fn(req, res, next).catch(next);
@@ -268,23 +268,20 @@ export const getMovieById = catchAsync(async (req, res, next) => {
 
 // --- Manual Create Movie ---
 export const createMovie = catchAsync(async (req, res, next) => {
-  // 1. Set Added By
-  req.body.added_by = req.user._id;
+  // Allowlisted fields only; ownership set server-side (audit M9).
+  const data = forceDraftForScopedAdmin(req, pickSchemaFields(Movie, req.body));
+  data.added_by = req.user._id;
 
-  // 2. Generate Slug if missing
-  if (!req.body.slug && req.body.title) {
-    req.body.slug = req.body.title
+  if (!data.slug && typeof data.title === 'string') {
+    data.slug = data.title
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/(^-|-$)+/g, '');
   }
 
-  // 3. Handle TMDB ID (if not provided, don't set it to avoid unique constraint error on null)
-  if (!req.body.tmdb_id) {
-    delete req.body.tmdb_id;
-  }
+  if (!data.tmdb_id) delete data.tmdb_id;
 
-  const newMovie = await Movie.create(req.body);
+  const newMovie = await Movie.create(data);
 
   // 4. Add to Collection if provided
   if (req.body.collectionId) {
@@ -331,11 +328,13 @@ export const updateMovie = catchAsync(async (req, res, next) => {
 
   // ... rest of function ...
 
-  // Ensure added_by/author is not changed
-  delete req.body.added_by;
-  delete req.body.author;
+  // Allowlisted update; ownership/assignment fields are protected.
+  const updates = pickSchemaFields(Movie, req.body);
+  if (req.user.role === 'superadmin' && req.body.assigned_admin !== undefined) {
+    updates.assigned_admin = req.body.assigned_admin;
+  }
 
-  const movie = await Movie.findByIdAndUpdate(req.params.id, req.body, {
+  const movie = await Movie.findByIdAndUpdate(req.params.id, updates, {
     new: true,
     runValidators: true,
   }).select('+stream_links +video_source');
