@@ -641,12 +641,12 @@ export const outboundTest = catchAsync(async (req, res) => {
       note: process.env.TMDB_API_KEY ? undefined : 'TMDB_API_KEY not set (401 expected)',
     },
     {
-      service: 'groq',
-      url: 'https://api.groq.com/openai/v1/models',
-      headers: process.env.GROQ_API_KEY
-        ? { Authorization: `Bearer ${process.env.GROQ_API_KEY}` }
+      service: 'gemini',
+      url: 'https://generativelanguage.googleapis.com/v1beta/models',
+      headers: process.env.GEMINI_API_KEY
+        ? { 'x-goog-api-key': process.env.GEMINI_API_KEY }
         : {},
-      note: process.env.GROQ_API_KEY ? undefined : 'GROQ_API_KEY not set (401 expected)',
+      note: process.env.GEMINI_API_KEY ? undefined : 'GEMINI_API_KEY not set (error status expected; reachability still proven)',
     },
     {
       service: 'opensubtitles',

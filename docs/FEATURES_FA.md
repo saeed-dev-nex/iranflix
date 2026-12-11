@@ -82,7 +82,7 @@ IRFlix از سه برنامه تشکیل شده است:
 - **MongoDB:** ذخیرهٔ داده‌ها و وضعیت حساب‌ها
 - **TMDB:** دریافت فرادادهٔ کاتالوگ با کلید API
 - **Cloudinary:** نگهداری و ارائهٔ تصاویر/رسانه در مسیرهایی که از آن استفاده می‌کنند
-- **Groq:** ترجمهٔ فارسی و کمک به تولید پیشنهاد یا توصیف سلیقه
+- **Gemini:** ترجمهٔ فارسی و کمک به تولید پیشنهاد یا توصیف سلیقه (کلید رایگان AI Studio؛ مدل پیش‌فرض Flash-Lite)
 - **OpenSubtitles:** جست‌وجو یا دریافت زیرنویس با اطلاعات حساب/API لازم
 - **SMTP:** ارسال ایمیل‌های تأیید و اطلاع‌رسانی
 - **FFmpeg:** پردازش ویدیو و استخراج زیرنویس
@@ -132,8 +132,8 @@ cp client/.env.example client/.env.local
 | `SUPERADMIN_USERNAME` | اختیاری | نام کاربری مدیر اولیه |
 | `TMDB_API_KEY` | اختیاری | کلید TMDB برای داده‌های عنوان |
 | `CLOUDINARY_CLOUD_NAME`، `CLOUDINARY_API_KEY`، `CLOUDINARY_API_SECRET` | اختیاری | تنظیم بارگذاری Cloudinary |
-| `GROQ_API_KEY` | اختیاری | فعال‌سازی قابلیت‌های مبتنی بر Groq |
-| `GROQ_BASE_URL` | اختیاری | نشانی سازگار با Groq در صورت نیاز به پراکسی |
+| `GEMINI_API_KEY` | اختیاری | فعال‌سازی قابلیت‌های هوش مصنوعی Gemini (کلید رایگان از aistudio.google.com/apikey) |
+| `GEMINI_MODEL` | اختیاری | مدل Gemini؛ پیش‌فرض `gemini-flash-lite-latest` |
 | `OPENSUBTITLES_API_KEY` | اختیاری | دسترسی API زیرنویس |
 | `OPENSUBTITLES_USER_AGENT` | اختیاری | شناسهٔ کلاینت OpenSubtitles |
 | `SMTP_HOST`، `SMTP_PORT`، `SMTP_EMAIL`، `SMTP_PASSWORD` | اختیاری | تنظیم سرویس ارسال ایمیل |
