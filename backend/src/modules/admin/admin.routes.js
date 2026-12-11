@@ -1,0 +1,54 @@
+import express from 'express';
+import {
+  protect,
+  restrictTo,
+} from '../../common/middlewares/authMiddleware.js';
+import * as adminController from './admin.controller.js';
+
+const router = express.Router();
+
+router.use(protect);
+
+router.get(
+  '/dashboard',
+  restrictTo(
+    'superadmin',
+    'admin',
+    'movie_admin',
+    'series_admin',
+    'blog_admin',
+    'comment_admin'
+  ),
+  adminController.getDashboardStats
+);
+
+// AI Translation
+router.post(
+  '/translate',
+  restrictTo(
+    'superadmin',
+    'admin',
+    'movie_admin',
+    'series_admin',
+    'blog_admin',
+    'comment_admin'
+  ),
+  adminController.translateText
+);
+
+// Super Admin Only Routes
+router.use(restrictTo('superadmin'));
+
+// Subscription Plans
+router.get('/plans', adminController.getAdminPlans);
+router.put('/plans/:id', adminController.updatePlan);
+
+// Coupons
+router.get('/coupons', adminController.getCoupons);
+router.post('/coupons', adminController.createCoupon);
+router.delete('/coupons/:id', adminController.deleteCoupon);
+
+// Financials
+router.get('/financials/stats', adminController.getFinancialStats);
+
+export default router;

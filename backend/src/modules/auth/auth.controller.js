@@ -1,0 +1,128 @@
+import authService from './auth.service.js';
+
+// Helper to catch async errors without try-catch blocks everywhere
+const catchAsync = (fn) => {
+  return (req, res, next) => {
+    fn(req, res, next).catch(next);
+  };
+};
+
+// Helper to send token in cookie
+const sendTokenResponse = (user, token, res) => {
+  const options = {
+    expires: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), // 30 days
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+  };
+
+  res.status(200).cookie('token', token, options).json({
+    success: true,
+    token,
+    data: user,
+  });
+};
+
+export const login = catchAsync(async (req, res, next) => {
+  const { email, password } = req.body;
+  const { user, token } = await authService.login(email, password);
+  sendTokenResponse(user, token, res);
+});
+
+// Super Admin sends this
+export const inviteAdmin = catchAsync(async (req, res, next) => {
+  // req.user is set by the auth middleware (we will add it later)
+  const inviterId = req.user._id;
+
+  // Body: { email: "ali@test.com", permissions: ["create:movie"] }
+  const result = await authService.inviteAdmin(inviterId, req.body);
+
+  res.status(200).json({
+    success: true,
+    message: result.message,
+  });
+});
+
+// New Admin uses this
+export const registerAdmin = catchAsync(async (req, res, next) => {
+  const { token } = req.query; // Token from URL
+  const { username, password } = req.body;
+
+  const { user, token: jwtToken } = await authService.registerAdmin(token, {
+    username,
+    password,
+  });
+
+  sendTokenResponse(user, jwtToken, res);
+});
+
+export const register = catchAsync(async (req, res, next) => {
+  const { username, email, password, referralCode } = req.body;
+  const result = await authService.register({
+    username,
+    email,
+    password,
+    referralCode,
+  });
+
+  res.status(200).json({
+    success: true,
+    message: result.message,
+  });
+});
+
+export const verifyEmail = catchAsync(async (req, res, next) => {
+  const { email, otp } = req.body;
+  const { user, token } = await authService.verifyEmail(email, otp);
+  sendTokenResponse(user, token, res);
+});
+
+export const requestOtp = catchAsync(async (req, res, next) => {
+  const { email } = req.body;
+  const result = await authService.requestOtp(email);
+
+  res.status(200).json({
+    success: true,
+    message: result.message,
+  });
+});
+
+export const verifyOtp = catchAsync(async (req, res, next) => {
+  const { email, otp } = req.body;
+  const { user, token } = await authService.verifyOtp(email, otp);
+  sendTokenResponse(user, token, res);
+});
+
+export const forgotPassword = catchAsync(async (req, res, next) => {
+  const { email } = req.body;
+  const result = await authService.forgotPassword(email);
+
+  res.status(200).json({
+    success: true,
+    message: result.message,
+  });
+});
+
+export const resetPassword = catchAsync(async (req, res, next) => {
+  const { token } = req.params;
+  const { password } = req.body;
+  const { user, token: jwtToken } = await authService.resetPassword(
+    token,
+    password
+  );
+  sendTokenResponse(user, jwtToken, res);
+});
+
+export const googleLogin = catchAsync(async (req, res, next) => {
+  const { idToken, referralCode } = req.body;
+  const { user, token } = await authService.googleLogin(idToken, referralCode);
+  sendTokenResponse(user, token, res);
+});
+
+export const getMe = catchAsync(async (req, res, next) => {
+  // req.user is populated by protect middleware
+  const user = req.user;
+  res.status(200).json({
+    success: true,
+    data: user,
+  });
+});

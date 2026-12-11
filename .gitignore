@@ -1,0 +1,44 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Build output and local caches
+**/.next/
+**/out/
+**/dist/
+**/coverage/
+**/*.tsbuildinfo
+**/.cache/
+**/.vite/
+
+# Runtime data and local diagnostics
+backend/uploads/**
+!backend/uploads/.gitkeep
+backend/tmp/
+movie_debug.json
+backend/breakingBad.json
+backend/debug_*.js
+backend/debug-*.js
+backend/inspect_db.js
+backend/test*.js
+backend/verify_features.js
+backend/src/common/scripts/reset_admin.js
+backend/src/common/scripts/check-admin.js
+backend/src/common/scripts/test-login.js
+backend/src/common/scripts/test-otp-flow.js
+backend/cUserssaeedDesktopprojectsirflixbackendsrcmodulesmoviesseries.controller.js
+
+# Logs and OS/editor files
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
