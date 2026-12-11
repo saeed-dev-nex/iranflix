@@ -1,5 +1,6 @@
 import Groq from 'groq-sdk';
 import logger from '../utils/logger.js';
+import { createServiceFetch } from '../utils/outbound.js';
 
 class AIService {
   constructor() {
@@ -20,7 +21,7 @@ class AIService {
     if (!this.apiKey) {
       logger.warn('⚠️ GROQ_API_KEY is not set. AI features will not work.');
     } else {
-      const config = { apiKey: this.apiKey };
+      const config = { apiKey: this.apiKey, fetch: createServiceFetch('groq') };
       if (this.baseURL) {
         config.baseURL = this.baseURL;
       }

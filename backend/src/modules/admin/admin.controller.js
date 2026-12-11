@@ -622,3 +622,84 @@ export const translateText = catchAsync(async (req, res, next) => {
     data: { translatedText: translated },
   });
 });
+
+// --- Outbound diagnostics (superadmin) ---
+// Reachability of external services through the configured outbound
+// route (direct/proxy/relay). Never returns keys or tokens.
+export const outboundTest = catchAsync(async (req, res) => {
+  const { createServiceAxios, getOutboundConfig, maskUrl } = await import(
+    '../../common/utils/outbound.js'
+  );
+
+  const checks = [
+    {
+      service: 'tmdb',
+      url: 'https://api.themoviedb.org/3/configuration',
+      headers: process.env.TMDB_API_KEY
+        ? { Authorization: `Bearer ${process.env.TMDB_API_KEY}` }
+        : {},
+      note: process.env.TMDB_API_KEY ? undefined : 'TMDB_API_KEY not set (401 expected)',
+    },
+    {
+      service: 'groq',
+      url: 'https://api.groq.com/openai/v1/models',
+      headers: process.env.GROQ_API_KEY
+        ? { Authorization: `Bearer ${process.env.GROQ_API_KEY}` }
+        : {},
+      note: process.env.GROQ_API_KEY ? undefined : 'GROQ_API_KEY not set (401 expected)',
+    },
+    {
+      service: 'opensubtitles',
+      url: 'https://api.opensubtitles.com/api/v1/infos/formats',
+      headers: process.env.OPENSUBTITLES_API_KEY
+        ? {
+            'Api-Key': process.env.OPENSUBTITLES_API_KEY,
+            'User-Agent': process.env.OPENSUBTITLES_USER_AGENT || 'irflix v1.0',
+          }
+        : {},
+      note: process.env.OPENSUBTITLES_API_KEY
+        ? undefined
+        : 'OPENSUBTITLES_API_KEY not set (401 expected)',
+    },
+    {
+      service: 'google',
+      url: 'https://oauth2.googleapis.com/tokeninfo?id_token=diagnostics',
+      headers: {},
+      note: '400 expected (dummy token); proves reachability',
+    },
+  ];
+
+  const results = {};
+  await Promise.all(
+    checks.map(async (check) => {
+      const config = getOutboundConfig(check.service);
+      const started = Date.now();
+      const entry = {
+        mode: config.mode,
+        via:
+          config.mode === 'relay'
+            ? maskUrl(config.relayUrl)
+            : config.mode === 'proxy'
+              ? maskUrl(config.proxyUrl)
+              : 'direct',
+        note: check.note,
+      };
+      try {
+        const http = createServiceAxios(check.service, { timeout: 15000 });
+        const response = await http.get(check.url, {
+          headers: check.headers,
+          validateStatus: () => true,
+        });
+        entry.ok = response.status < 500;
+        entry.status = response.status;
+      } catch (error) {
+        entry.ok = false;
+        entry.error = error.message;
+      }
+      entry.latencyMs = Date.now() - started;
+      results[check.service] = entry;
+    })
+  );
+
+  res.status(200).json({ success: true, data: results });
+});

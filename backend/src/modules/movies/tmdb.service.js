@@ -1,4 +1,4 @@
-import axios from 'axios';
+import { createServiceAxios } from '../../common/utils/outbound.js';
 import AppError from '../../common/utils/AppError.js';
 import imageService from '../../common/services/image.service.js';
 import aiService from '../../common/services/ai.service.js';
@@ -17,6 +17,7 @@ import logger from '../../common/utils/logger.js';
 class TmdbService {
   constructor() {
     this.baseUrl = process.env.TMDB_BASE_URL;
+    this.http = createServiceAxios('tmdb');
     this.apiKey = process.env.TMDB_API_KEY;
 
     // ⭐️ تنظیمات زبان‌ها
@@ -40,7 +41,7 @@ class TmdbService {
    */
   async _fetchPersonDetails(personId) {
     try {
-      const response = await axios.get(`${this.baseUrl}/person/${personId}`, {
+      const response = await this.http.get(`${this.baseUrl}/person/${personId}`, {
         params: {
           api_key: this.apiKey,
           language: this.langEn, // Force English
@@ -58,7 +59,7 @@ class TmdbService {
    */
   async _fetchFromTMDB(endpoint, params = {}) {
     try {
-      const response = await axios.get(`${this.baseUrl}${endpoint}`, {
+      const response = await this.http.get(`${this.baseUrl}${endpoint}`, {
         params: {
           api_key: this.apiKey,
           ...params,

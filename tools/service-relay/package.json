@@ -1,0 +1,1 @@
+{"description":"Zero-dependency allowlist relay for TMDB/Groq/OpenSubtitles/Google","engines":{"node":">=18"},"name":"irflix-service-relay","private":true,"scripts":{"start":"node relay-server.js"},"type":"module","version":"1.0.0"}

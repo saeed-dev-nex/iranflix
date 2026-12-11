@@ -41,6 +41,9 @@ router.get('/coupons', adminController.getCoupons);
 router.post('/coupons', adminController.createCoupon);
 router.delete('/coupons/:id', adminController.deleteCoupon);
 
+// Outbound proxy/relay diagnostics
+router.get('/outbound-test', adminController.outboundTest);
+
 // Financials
 router.get('/financials/stats', adminController.getFinancialStats);
 
