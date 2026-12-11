@@ -4,7 +4,10 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { getSubscriptionPlans, mockPayment, validateCoupon } from '@/lib/api';
-import api from '@/lib/axios';
+import {
+  MOCK_PAYMENT_ENABLED,
+  PAYMENT_GATEWAY_INACTIVE_MESSAGE,
+} from '@/lib/apiBase';
 import { FaTag, FaCheckCircle, FaArrowRight } from 'react-icons/fa';
 
 export default function CheckoutSummaryPage() {
@@ -88,14 +91,11 @@ export default function CheckoutSummaryPage() {
   };
 
   const handlePayment = async () => {
+    if (!MOCK_PAYMENT_ENABLED) return; // gateway not active yet (C2)
     if (!session) {
       console.warn('No session available, redirecting to login');
       return router.push('/login');
     }
-
-    // Debug logging
-    console.log('Session:', session);
-    console.log('Access Token:', session.user?.accessToken);
 
     // Validate accessToken exists
     if (!session.user?.accessToken) {
@@ -229,11 +229,14 @@ export default function CheckoutSummaryPage() {
           {/* Payment Actions */}
           <div className='bg-[#191919] p-6 rounded-2xl border border-gray-800 text-center'>
             <p className='text-gray-400 text-sm mb-6'>
-              با کلیک بر روی دکمه پرداخت، به درگاه بانکی هدایت خواهید شد.
+              {MOCK_PAYMENT_ENABLED
+                ? 'با کلیک بر روی دکمه پرداخت، به درگاه بانکی هدایت خواهید شد.'
+                : PAYMENT_GATEWAY_INACTIVE_MESSAGE}
             </p>
             <button
               onClick={handlePayment}
-              className='w-full bg-[var(--primary)] hover:opacity-90 text-white font-bold py-4 rounded-xl text-lg shadow-lg shadow-red-900/20 transition transform hover:scale-[1.02]'
+              disabled={!MOCK_PAYMENT_ENABLED}
+              className='w-full bg-[var(--primary)] hover:opacity-90 text-white font-bold py-4 rounded-xl text-lg shadow-lg shadow-red-900/20 transition transform hover:scale-[1.02] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100'
             >
               پرداخت آنلاین
             </button>

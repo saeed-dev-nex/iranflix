@@ -1,6 +1,21 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 
+// Never serialize credential material, even if a query selected it (H9).
+function stripSensitive(doc, ret) {
+  delete ret.password;
+  delete ret.passwordHistory;
+  delete ret.otpCodes;
+  delete ret.otp;
+  delete ret.otpExpires;
+  delete ret.verificationToken;
+  delete ret.verificationTokenExpire;
+  delete ret.resetPasswordToken;
+  delete ret.resetPasswordExpire;
+  delete ret.tokenVersion;
+  return ret;
+}
+
 const userSchema = new mongoose.Schema(
   {
     username: { type: String, required: true, unique: true },
@@ -46,14 +61,44 @@ const userSchema = new mongoose.Schema(
     phoneNumber: { type: String },
 
     passwordHistory: [{ type: String, select: false }],
-    otp: { type: String, select: false },
-    otpExpires: { type: Date, select: false },
 
-    verificationToken: String,
-    verificationTokenExpire: Date,
+    // Session revocation counter (audit H4): bumped on password
+    // change/reset and ban; JWTs carry it as `tv` and are rejected
+    // when it no longer matches.
+    tokenVersion: { type: Number, default: 0, select: false },
 
-    resetPasswordToken: String,
-    resetPasswordExpire: Date,
+    // Per-purpose OTP state (audit H1): HMAC hashes only, never plaintext.
+    // verification / login / passwordChange are fully separated.
+    otpCodes: {
+      type: {
+        verification: {
+          hash: String,
+          expiresAt: Date,
+          attempts: { type: Number, default: 0 },
+          lastSentAt: Date,
+        },
+        login: {
+          hash: String,
+          expiresAt: Date,
+          attempts: { type: Number, default: 0 },
+          lastSentAt: Date,
+        },
+        passwordChange: {
+          hash: String,
+          expiresAt: Date,
+          attempts: { type: Number, default: 0 },
+          lastSentAt: Date,
+        },
+      },
+      select: false,
+      default: undefined,
+    },
+
+    verificationToken: { type: String, select: false },
+    verificationTokenExpire: { type: Date, select: false },
+
+    resetPasswordToken: { type: String, select: false },
+    resetPasswordExpire: { type: Date, select: false },
 
     subscription: {
       plan: { type: String, ref: 'Plan', default: 'Free' }, // Reference Plan ID by string ID
@@ -149,7 +194,11 @@ const userSchema = new mongoose.Schema(
       },
     ],
   },
-  { timestamps: true }
+  {
+    timestamps: true,
+    toJSON: { transform: stripSensitive },
+    toObject: { transform: stripSensitive },
+  }
 );
 
 // Hash password before saving

@@ -328,7 +328,8 @@ const QualitySelector: React.FC<QualitySelectorProps> = ({
               کیفیتی موجود نیست
             </Typography>
             <Typography variant='body2' color='text.secondary'>
-              متأسفانه لینک پخش برای این محتوا ثبت نشده است.
+              لینک پخشی برای پلن شما در دسترس نیست. وارد شوید یا اشتراک خود
+              را ارتقا دهید.
             </Typography>
           </Box>
         )}
@@ -337,7 +338,11 @@ const QualitySelector: React.FC<QualitySelectorProps> = ({
         <Stack spacing={2}>
           {displayQualities.map((quality) => {
             const info = QUALITY_INFO[quality];
-            const isAllowed = checkLinkAccess(quality, isDubbedTab);
+            // H4: the backend only returns plan-allowed qualities, so any
+            // quality present here is playable. Client-side plan checks are
+            // no longer the gate (they were bypassable and could disagree
+            // with the server).
+            const isAllowed = true;
             const isAccessible = isAllowed;
 
             return (

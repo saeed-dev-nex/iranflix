@@ -73,9 +73,14 @@ export const getTransactionHistory = catchAsync(async (req, res, next) => {
 });
 
 export const validateCoupon = catchAsync(async (req, res, next) => {
-  const { code, planId, duration } = req.body;
+  const { code, planId } = req.body;
+  const duration = Number(req.body.duration);
 
-  if (!code || !planId || !duration) {
+  if (
+    typeof code !== 'string' ||
+    typeof planId !== 'string' ||
+    ![1, 3, 6, 12].includes(duration)
+  ) {
     return next(
       new AppError('لطفا کد تخفیف، پلن و مدت زمان را ارسال کنید', 400)
     );
@@ -168,7 +173,24 @@ export const validateCoupon = catchAsync(async (req, res, next) => {
 });
 
 export const mockPayment = catchAsync(async (req, res, next) => {
-  const { planId, simulateFailure, duration = 1, couponCode } = req.body;
+  // Mock checkout is a dev-only simulation (audit C1): hard-gated off in
+  // production and unless explicitly enabled. Real payments must go
+  // through a gateway integration, never this endpoint.
+  if (
+    process.env.NODE_ENV === 'production' ||
+    process.env.ALLOW_MOCK_PAYMENT !== 'true'
+  ) {
+    return next(new AppError('پرداخت آزمایشی غیرفعال است', 403));
+  }
+
+  const { planId, simulateFailure, couponCode } = req.body;
+  const duration = Number(req.body.duration ?? 1);
+  if (![1, 3, 6, 12].includes(duration)) {
+    return next(new AppError('مدت اشتراک نامعتبر است', 400));
+  }
+  if (typeof planId !== 'string' || !planId) {
+    return next(new AppError('شناسه پلن نامعتبر است', 400));
+  }
   const user = await User.findById(req.user.id);
 
   // 1. Fetch Plan
@@ -189,7 +211,8 @@ export const mockPayment = catchAsync(async (req, res, next) => {
 
   // Apply Coupon Logic
   let transactionNote = '';
-  if (couponCode) {
+  let appliedCoupon = null;
+  if (typeof couponCode === 'string' && couponCode) {
     const coupon = await Coupon.findOne({
       code: couponCode.toUpperCase(),
       isActive: true,
@@ -216,10 +239,7 @@ export const mockPayment = catchAsync(async (req, res, next) => {
 
         finalAmount -= discount;
         transactionNote = `Coupon Applied: ${coupon.code}`;
-
-        // Increment usage
-        coupon.usedCount += 1;
-        await coupon.save();
+        appliedCoupon = coupon;
       }
     }
   }
@@ -228,6 +248,7 @@ export const mockPayment = catchAsync(async (req, res, next) => {
   const refId = `REF-${Date.now()}`;
 
   if (simulateFailure) {
+    // Coupon usage is only consumed on success (below).
     await createTransactionRecord({
       user: user._id,
       plan: planId,
@@ -238,6 +259,11 @@ export const mockPayment = catchAsync(async (req, res, next) => {
       transactionId,
     });
     return next(new AppError('شبیه‌سازی پرداخت شکست خورد', 400));
+  }
+
+  if (appliedCoupon) {
+    appliedCoupon.usedCount += 1;
+    await appliedCoupon.save();
   }
 
   // 3. Subscription Dates (Handle Bonuses)
@@ -284,12 +310,8 @@ export const mockPayment = catchAsync(async (req, res, next) => {
     metaData: { bonusMonths },
   });
 
-  // Handle Referral Reward (Rule B: Purchase)
-  if (user.invitedBy) {
-    calculateReferralReward(user.invitedBy, user._id, 'purchase').catch((err) =>
-      console.error('Referral Purchase Reward Error:', err.message)
-    );
-  }
+  // No referral reward for mock payments (audit H11): rewards are for
+  // real, gateway-confirmed purchases only.
 
   res.status(200).json({
     success: true,

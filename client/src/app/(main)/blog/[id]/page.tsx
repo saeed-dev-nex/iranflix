@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect, use } from 'react';
+import { useState, useEffect, use, useMemo } from 'react';
+import DOMPurify from 'isomorphic-dompurify';
 import axios from 'axios';
 import Link from 'next/link';
 import {
@@ -52,11 +53,29 @@ export default function BlogPostPage({
   const [categories, setCategories] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
+  // H3: blog content is author-supplied HTML — sanitize before rendering
+  // so stored markup cannot execute in visitors' browsers.
+  const sanitizedContent = useMemo(
+    () =>
+      post
+        ? DOMPurify.sanitize(post.content || '', {
+            ALLOWED_TAGS: [
+              'p', 'br', 'strong', 'em', 'u', 's', 'a', 'ul', 'ol', 'li',
+              'blockquote', 'h2', 'h3', 'h4', 'img', 'figure', 'figcaption',
+              'code', 'pre', 'span', 'div', 'table', 'thead', 'tbody', 'tr',
+              'th', 'td', 'hr',
+            ],
+            ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'class', 'target', 'rel'],
+          })
+        : '',
+    [post]
+  );
+
   useEffect(() => {
     const fetchData = async () => {
       try {
         const baseURL =
-          process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+          '/api';
 
         // Fetch Single Post
         const postRes = await axios.get(`${baseURL}/blog/${id}`);
@@ -218,7 +237,7 @@ export default function BlogPostPage({
               {/* Content */}
               <div
                 className='prose prose-invert prose-lg max-w-none mb-12'
-                dangerouslySetInnerHTML={{ __html: post.content }}
+                dangerouslySetInnerHTML={{ __html: sanitizedContent }}
               />
 
               {/* Tags */}

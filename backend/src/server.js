@@ -35,6 +35,8 @@ import subscriptionRoutes from './modules/subscription/subscription.routes.js';
 import playlistRoutes from './modules/playlist/playlist.routes.js';
 import transactionRoutes from './modules/transactions/transaction.routes.js';
 import { initSocket } from './common/services/socket.service.js';
+import { sanitizeInputs } from './common/utils/security.js';
+import { globalLimiter } from './common/middlewares/rateLimit.js';
 
 // Load env vars
 dotenv.config();
@@ -43,6 +45,9 @@ dotenv.config();
 connectDB();
 
 const app = express();
+// Only trust X-Forwarded-For behind a known reverse proxy; otherwise
+// rate-limit keys could be spoofed per request.
+if (process.env.TRUST_PROXY === 'true') app.set('trust proxy', 1);
 const httpServer = http.createServer(app);
 
 // Initialize Socket.io
@@ -59,17 +64,16 @@ app.use(
 );
 app.use(
   cors({
-    origin: [
-      process.env.CLIENT_URL,
-      process.env.ADMIN_URL,
-      'http://192.168.1.10:3000',
-    ],
+    origin: [process.env.CLIENT_URL, process.env.ADMIN_URL].filter(Boolean),
     credentials: true,
   })
 );
 app.use(cookieParser());
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+// Strip $-operator / dotted keys from all user input (NoSQL injection).
+app.use(sanitizeInputs);
+app.use('/api', globalLimiter);
 
 // Static Files
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
@@ -123,13 +127,35 @@ app.all(/(.*)/, (req, res, next) => {
 
 // Global Error Handler
 app.use((err, req, res, next) => {
+  // Multer upload errors are client errors, not 500s.
+  if (err && err.name === 'MulterError') {
+    err.statusCode = 400;
+    err.message =
+      err.code === 'LIMIT_FILE_SIZE'
+        ? 'حجم فایل بیش از حد مجاز است'
+        : 'خطا در آپلود فایل';
+    err.isOperational = true;
+  }
+  if (err && /Only .* are allowed/.test(err.message || '')) {
+    err.statusCode = 400;
+    err.isOperational = true;
+  }
+
   err.statusCode = err.statusCode || 500;
   err.status = err.status || 'error';
 
+  const isProd = process.env.NODE_ENV === 'production';
+  if (err.statusCode >= 500) {
+    console.error('Server error:', err.message);
+  }
   res.status(err.statusCode).json({
     success: false,
     status: err.status,
-    message: err.message,
+    // Never leak internals (DB errors, paths) in production 500s.
+    message:
+      isProd && err.statusCode >= 500 && !err.isOperational
+        ? 'خطای داخلی سرور'
+        : err.message,
     stack: process.env.NODE_ENV === 'development' ? err.stack : undefined,
   });
 });

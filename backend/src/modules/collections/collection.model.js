@@ -132,7 +132,6 @@ collectionSchema.virtual('itemCount').get(function () {
 
 // Index for better query performance
 collectionSchema.index({ type: 1, publication_status: 1 });
-collectionSchema.index({ slug: 1 });
 
 const Collection = mongoose.model('Collection', collectionSchema);
 export default Collection;

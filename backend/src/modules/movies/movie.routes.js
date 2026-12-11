@@ -34,7 +34,7 @@ router.get(
 router.get('/', optionalProtect, movieController.getMovies);
 router.get('/available-years', movieController.getAvailableYears);
 router.get('/:id/similar', movieController.getSimilarMovies);
-router.get('/:slug', movieController.getMovieBySlug);
+router.get('/:slug', optionalProtect, movieController.getMovieBySlug);
 router.get(
   '/id/:id',
   protect,

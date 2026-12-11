@@ -12,8 +12,13 @@ export const calculateReferralReward = async (
   inviteeId,
   action = 'signup'
 ) => {
+  // Self-referral guard (audit H11): same account, or same email
+  // (alt account registered with the inviter's address).
+  if (String(inviterId) === String(inviteeId)) return null;
   const inviter = await User.findById(inviterId);
   if (!inviter) throw new Error('Inviter not found');
+  const invitee = await User.findById(inviteeId).select('email');
+  if (invitee && invitee.email === inviter.email) return null;
 
   // 1. Check Window & Reset if Expired
   const now = new Date();
@@ -74,6 +79,14 @@ export const calculateReferralReward = async (
     // Reward: 2 Days
     addDays = 2;
   }
+
+  // Enforce the 30 earned-free-days cap per rolling window (H11).
+  // Signup and purchase rewards both draw from the same cap.
+  const remainingCap = Math.max(
+    0,
+    30 - (inviter.referralStats.earnedFreeDays || 0)
+  );
+  addDays = Math.min(addDays, remainingCap);
 
   // Apply Days logic
   if (addDays > 0) {

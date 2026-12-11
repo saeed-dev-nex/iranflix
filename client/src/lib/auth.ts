@@ -10,6 +10,15 @@ import api from './axios';
  * Defines authentication providers (Google, Credentials), headers, callbacks,
  * and session strategies. usage in /app/api/auth/[...nextauth]/route.ts.
  */
+// C1: never sign sessions with a known fallback secret. Fail loudly at
+// startup in production when NEXTAUTH_SECRET is missing; middleware reads
+// the same variable, so the two stay consistent.
+if (process.env.NODE_ENV === 'production' && !process.env.NEXTAUTH_SECRET) {
+  throw new Error(
+    'NEXTAUTH_SECRET is not set. Refusing to start in production without it.'
+  );
+}
+
 export const authOptions: NextAuthOptions = {
   providers: [
     GoogleProvider({
@@ -39,6 +48,9 @@ export const authOptions: NextAuthOptions = {
             res = await api.post('/auth/login', { email, password });
           }
 
+          if (!res.data?.success || !res.data?.token) {
+            throw new Error('Backend Google sign-in exchange failed');
+          }
           if (res.data && res.data.success) {
             const user = res.data.data;
             const token = res.data.token;
@@ -115,6 +127,9 @@ export const authOptions: NextAuthOptions = {
             idToken: account.id_token,
             referralCode,
           });
+          if (!res.data?.success || !res.data?.token) {
+            throw new Error('Backend Google sign-in exchange failed');
+          }
           if (res.data && res.data.success) {
             const backendUser = res.data.data;
             const backendToken = res.data.token;
@@ -136,7 +151,19 @@ export const authOptions: NextAuthOptions = {
             token.tokenExpires = payload.exp * 1000;
           }
         } catch (error) {
+          // H8: do not leave a half-authenticated session (Google identity
+          // without backend id/role/token). Clear the identity and flag the
+          // error; GlobalProvider signs the user out to the login page with
+          // a visible message.
           console.error('Google Auth Error', error);
+          token.id = '';
+          token.username = '';
+          token.role = '';
+          token.accessToken = '';
+          token.subscription = undefined;
+          token.referralStats = undefined;
+          token.error = 'GoogleAuthFailed';
+          return token;
         }
       }
 
@@ -179,5 +206,5 @@ export const authOptions: NextAuthOptions = {
     strategy: 'jwt',
   },
   debug: process.env.NODE_ENV === 'development',
-  secret: process.env.NEXTAUTH_SECRET || 'development-fallback-secret',
+  secret: process.env.NEXTAUTH_SECRET,
 };

@@ -1,6 +1,7 @@
 import Episode from './models/episode.model.js';
 import TVSeries from './models/tvSeries.model.js';
 import AppError from '../../common/utils/AppError.js';
+import { applyStreamEntitlement } from '../../common/utils/entitlement.js';
 
 const catchAsync = (fn) => (req, res, next) => fn(req, res, next).catch(next);
 
@@ -26,7 +27,10 @@ export const createEpisode = catchAsync(async (req, res, next) => {
     return next(new AppError('This episode already exists', 400));
   }
 
-  const newEpisode = await Episode.create(req.body);
+  const created = await Episode.create(req.body);
+  const newEpisode = await Episode.findById(created._id).select(
+    '+stream_links +video_source'
+  );
 
   // Update series stats (optional, but good for consistency)
   // We might want to update number_of_episodes in series
@@ -58,6 +62,7 @@ export const getSeriesEpisodes = catchAsync(async (req, res, next) => {
   }
 
   const episodes = await Episode.find(query)
+    .select('+stream_links +video_source')
     .sort({
       season_number: 1,
       episode_number: 1,
@@ -67,21 +72,29 @@ export const getSeriesEpisodes = catchAsync(async (req, res, next) => {
       select: 'name profile_path',
     });
 
+  // Guests: no links. Authenticated: plan-entitled qualities only (C4).
+  const data = await Promise.all(
+    episodes.map((ep) => applyStreamEntitlement(ep.toObject(), req.user))
+  );
+
   res.status(200).json({
     success: true,
-    count: episodes.length,
-    data: episodes,
+    count: data.length,
+    data,
   });
 });
 
 // --- Get Single Episode ---
 export const getEpisode = catchAsync(async (req, res, next) => {
-  const episode = await Episode.findById(req.params.id);
+  const episode = await Episode.findById(req.params.id).select(
+    '+stream_links +video_source'
+  );
   if (!episode) return next(new AppError('Episode not found', 404));
 
+  const data = await applyStreamEntitlement(episode.toObject(), req.user);
   res.status(200).json({
     success: true,
-    data: episode,
+    data,
   });
 });
 
@@ -90,7 +103,7 @@ export const updateEpisode = catchAsync(async (req, res, next) => {
   const episode = await Episode.findByIdAndUpdate(req.params.id, req.body, {
     new: true,
     runValidators: true,
-  });
+  }).select('+stream_links +video_source');
 
   if (!episode) return next(new AppError('Episode not found', 404));
 

@@ -1,8 +1,8 @@
-import React from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import MainLayout from './layouts/MainLayout';
 import LoginPage from './pages/LoginPage';
 import PrivateRoute from './components/PrivateRoute';
+import PermissionRoute from './components/PermissionRoute';
 import FilmsPage from './pages/FilmsPage';
 import SeriesPage from './pages/SeriesPage';
 import ActorsPage from './pages/ActorsPage';
@@ -38,36 +38,62 @@ function App() {
         <Route element={<MainLayout />}>
           <Route path='/' element={<DashboardPage />} />
           <Route path='/profile' element={<ProfilePage />} />
-          <Route path='/films' element={<FilmsPage />} />
-          <Route path='/films/new' element={<FilmFormPage />} />
-          <Route path='/films/:id/edit' element={<FilmFormPage />} />
-          <Route path='/series' element={<SeriesPage />} />
-          <Route path='/series/new' element={<SeriesFormPage />} />
-          <Route path='/series/:id/edit' element={<SeriesFormPage />} />
-          <Route path='/actors' element={<ActorsPage />} />
-          <Route path='/collections' element={<CollectionsPage />} />
-          <Route path='/collections/new' element={<CollectionFormPage />} />
-          <Route
-            path='/collections/:id/edit'
-            element={<CollectionFormPage />}
-          />
-          <Route path='/genres' element={<GenresPage />} />
-          <Route path='/blog' element={<BlogPage />} />
-          <Route path='/blog/new' element={<BlogEditorPage />} />
-          <Route path='/blog/:id/edit' element={<BlogEditorPage />} />
-          <Route path='/ads' element={<AdsPage />} />
-          <Route path='/comments' element={<CommentsPage />} />
-          <Route path='/requests' element={<RequestsPage />} />
-          <Route path='/users' element={<UsersPage />} />
-          <Route path='/admins' element={<AdminsPage />} />
+          <Route element={<PermissionRoute permission='manage_movies' />}>
+            <Route path='/films' element={<FilmsPage />} />
+            <Route path='/films/new' element={<FilmFormPage />} />
+            <Route path='/films/:id/edit' element={<FilmFormPage />} />
+          </Route>
+          <Route element={<PermissionRoute permission='manage_series' />}>
+            <Route path='/series' element={<SeriesPage />} />
+            <Route path='/series/new' element={<SeriesFormPage />} />
+            <Route path='/series/:id/edit' element={<SeriesFormPage />} />
+          </Route>
+          <Route element={<PermissionRoute permission='manage_actors' />}>
+            <Route path='/actors' element={<ActorsPage />} />
+          </Route>
+          <Route element={<PermissionRoute permission='manage_movies' />}>
+            <Route path='/collections' element={<CollectionsPage />} />
+            <Route path='/collections/new' element={<CollectionFormPage />} />
+            <Route
+              path='/collections/:id/edit'
+              element={<CollectionFormPage />}
+            />
+          </Route>
+          <Route element={<PermissionRoute permission='manage_genres' />}>
+            <Route path='/genres' element={<GenresPage />} />
+          </Route>
+          <Route element={<PermissionRoute permission='manage_blog' />}>
+            <Route path='/blog' element={<BlogPage />} />
+            <Route path='/blog/new' element={<BlogEditorPage />} />
+            <Route path='/blog/:id/edit' element={<BlogEditorPage />} />
+          </Route>
+          <Route element={<PermissionRoute permission='manage_blog' />}>
+            <Route path='/ads' element={<AdsPage />} />
+          </Route>
+          <Route element={<PermissionRoute permission='manage_comments' />}>
+            <Route path='/comments' element={<CommentsPage />} />
+          </Route>
+          <Route element={<PermissionRoute permission='manage_movies' />}>
+            <Route path='/requests' element={<RequestsPage />} />
+          </Route>
+          <Route element={<PermissionRoute permission='manage_users' />}>
+            <Route path='/users' element={<UsersPage />} />
+          </Route>
+          <Route element={<PermissionRoute permission='superadmin_only' />}>
+            <Route path='/admins' element={<AdminsPage />} />
+          </Route>
           <Route path='/chat' element={<ChatPage />} />
-          <Route path='/settings' element={<SettingsPage />} />
+          <Route element={<PermissionRoute permission='admin_only' />}>
+            <Route path='/settings' element={<SettingsPage />} />
+          </Route>
           <Route path='/homepage-builder' element={<HomepageBuilder />} />
 
           {/* New Subscription & Financial Pages */}
-          <Route path='/plans' element={<PlansPage />} />
-          <Route path='/coupons' element={<CouponsPage />} />
-          <Route path='/financial' element={<FinancialPage />} />
+          <Route element={<PermissionRoute permission='superadmin_only' />}>
+            <Route path='/plans' element={<PlansPage />} />
+            <Route path='/coupons' element={<CouponsPage />} />
+            <Route path='/financial' element={<FinancialPage />} />
+          </Route>
         </Route>
       </Route>
 

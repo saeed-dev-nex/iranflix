@@ -7,6 +7,8 @@ import slugify from 'slugify';
 import Person from './models/person.model.js';
 import personService from './person.service.js';
 import aiService from '../../common/services/ai.service.js';
+import { applyStreamEntitlement } from '../../common/utils/entitlement.js';
+import { escapeRegex, pagination } from '../../common/utils/security.js';
 
 // Helper for async errors
 const catchAsync = (fn) => (req, res, next) => fn(req, res, next).catch(next);
@@ -37,7 +39,7 @@ export const importMovie = catchAsync(async (req, res, next) => {
     tmdbId,
     autoTranslate,
     (progress) => {
-      if (io) io.emit('import_progress', { ...progress, type: 'movie' });
+      if (io) io.to('admins').emit('import_progress', { ...progress, type: 'movie' });
     }
   );
 
@@ -83,9 +85,7 @@ export const searchTMDB = catchAsync(async (req, res, next) => {
  */
 export const getMovies = catchAsync(async (req, res, next) => {
   // Basic Pagination
-  const page = req.query.page * 1 || 1;
-  const limit = req.query.limit * 1 || 20;
-  const skip = (page - 1) * limit;
+  const { page, limit, skip } = pagination(req.query);
 
   // Build Filter
   const filter = {};
@@ -133,15 +133,24 @@ export const getMovies = catchAsync(async (req, res, next) => {
   }
 
   if (req.query.search) {
-    filter.$or = [
-      { title: { $regex: req.query.search, $options: 'i' } },
-      { original_title: { $regex: req.query.search, $options: 'i' } },
+    const rx = escapeRegex(String(req.query.search).slice(0, 100));
+    const searchOr = [
+      { title: { $regex: rx, $options: 'i' } },
+      { original_title: { $regex: rx, $options: 'i' } },
     ];
+    // Combine with (never overwrite) the admin ownership scope.
+    if (filter.$or) {
+      filter.$and = [{ $or: filter.$or }, { $or: searchOr }];
+      delete filter.$or;
+    } else {
+      filter.$or = searchOr;
+    }
   }
 
   // User-User Recommendation Filter (Admin)
   if (
     req.query.userId &&
+    req.user &&
     (req.user.role === 'admin' || req.user.role === 'superadmin')
   ) {
     const recs = await import(
@@ -203,8 +212,15 @@ export const getMovies = catchAsync(async (req, res, next) => {
  */
 export const getMovieBySlug = catchAsync(async (req, res, next) => {
   const { slug } = req.params;
+  const isAdmin =
+    req.user && ['admin', 'superadmin', 'movie_admin'].includes(req.user.role);
 
-  const movie = await Movie.findOne({ slug, is_active: true })
+  const movie = await Movie.findOne({
+    slug,
+    is_active: true,
+    ...(isAdmin ? {} : { publication_status: 'published' }),
+  })
+    .select('+stream_links +video_source')
     .populate('genres') // نام ژانرها را می‌آورد
     .populate({
       path: 'cast.person',
@@ -223,9 +239,11 @@ export const getMovieBySlug = catchAsync(async (req, res, next) => {
     return next(new AppError('فیلم یافت نشد', 404));
   }
 
+  // Guests: no stream links. Authenticated: plan-entitled qualities only.
+  const data = await applyStreamEntitlement(movie.toObject(), req.user);
   res.status(200).json({
     success: true,
-    data: movie,
+    data,
   });
 });
 
@@ -234,7 +252,9 @@ export const getMovieBySlug = catchAsync(async (req, res, next) => {
  * @route   GET /api/movies/id/:id
  */
 export const getMovieById = catchAsync(async (req, res, next) => {
-  const movie = await Movie.findById(req.params.id);
+  const movie = await Movie.findById(req.params.id).select(
+    '+stream_links +video_source'
+  );
 
   if (!movie) {
     return next(new AppError('فیلم یافت نشد', 404));
@@ -318,7 +338,7 @@ export const updateMovie = catchAsync(async (req, res, next) => {
   const movie = await Movie.findByIdAndUpdate(req.params.id, req.body, {
     new: true,
     runValidators: true,
-  });
+  }).select('+stream_links +video_source');
 
   // Handle Collection Update (Add only)
   if (req.body.collectionId) {

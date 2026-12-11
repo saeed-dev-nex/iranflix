@@ -4,6 +4,7 @@ import { FaCheck } from 'react-icons/fa';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { mockPayment, getSubscriptionPlans } from '@/lib/api';
+import { MOCK_PAYMENT_ENABLED } from '@/lib/apiBase';
 import { useState, useEffect } from 'react';
 
 // Visual styles mapping (Client-side control for aesthetics)
@@ -83,6 +84,8 @@ export default function PricingPage() {
     if (plan.id === 'Free') {
       // Free plan logic existing...
       if (!session) return router.push('/login');
+      // Free is the default plan; only the dev mock flow needs a call.
+      if (!MOCK_PAYMENT_ENABLED) return router.push('/profile');
       try {
         await mockPayment({ planId: plan.id }, session.user.accessToken);
         router.push('/profile');

@@ -5,6 +5,7 @@ import Movie from '../movies/models/movie.model.js';
 import Episode from '../movies/models/episode.model.js';
 import TVSeries from '../movies/models/tvSeries.model.js';
 import AppError from '../../common/utils/AppError.js';
+import crypto from 'crypto';
 
 const OPENSUBTITLES_API_URL = 'https://api.opensubtitles.com/api/v1';
 
@@ -18,8 +19,15 @@ export const uploadSubtitle = async (file) => {
     fs.mkdirSync(uploadDir, { recursive: true });
   }
 
+  // Extension allowlist + random filename (audit H10): the stored file
+  // is served from /uploads, so an attacker-chosen .html/.svg must
+  // never survive.
   const ext = path.extname(file.originalname).toLowerCase();
-  const filename = `manual_${Date.now()}${ext}`;
+  if (!['.srt', '.vtt', '.ass'].includes(ext)) {
+    fs.unlinkSync(file.path);
+    throw new AppError('Only .srt, .vtt or .ass subtitle files are allowed', 400);
+  }
+  const filename = `sub_${crypto.randomBytes(16).toString('hex')}${ext}`;
   const targetPath = path.join(uploadDir, filename);
 
   fs.renameSync(file.path, targetPath);

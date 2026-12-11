@@ -24,7 +24,7 @@ const SpokenLanguageSchema = new mongoose.Schema(
 const movieSchema = new mongoose.Schema(
   {
     // --- TMDB Core Fields ---
-    tmdb_id: { type: Number, unique: true, sparse: true, index: true },
+    tmdb_id: { type: Number, unique: true, sparse: true },
     imdb_id: { type: String },
 
     title: { type: String, required: true, index: true },
@@ -85,12 +85,16 @@ const movieSchema = new mongoose.Schema(
     ],
 
     // --- IRFLIX System Fields ---
-    slug: { type: String, unique: true, index: true }, // seo-friendly-url
-    video_source: { type: String }, // Legacy: Link to .mp4 or hls stream
+    slug: { type: String, unique: true }, // seo-friendly-url
+    // select:false (audit C4): stream URLs never ship in public payloads;
+    // entitled detail endpoints opt in with .select('+stream_links ...')
+    // and filter by plan quality.
+    video_source: { type: String, select: false },
 
     // Multi-quality Stream Links
-    stream_links: [
-      {
+    stream_links: {
+      type: [
+        {
         quality: {
           type: String,
           enum: ['480p', '720p', '1080p', '2k', '4k'],
@@ -98,9 +102,11 @@ const movieSchema = new mongoose.Schema(
         },
         url: { type: String, required: true },
         is_dubbed: { type: Boolean, default: false },
-        is_default: { type: Boolean, default: false },
-      },
-    ],
+          is_default: { type: Boolean, default: false },
+        },
+      ],
+      select: false,
+    },
 
     subtitles: [
       {

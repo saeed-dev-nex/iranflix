@@ -65,7 +65,6 @@ export default function ProfilePage() {
     if (session && session.user?.accessToken) {
       const fetchData = async () => {
         try {
-          console.log('ProfilePage Session Token:', session.user.accessToken);
           const subData = await getMySubscription(session.user.accessToken);
           if (subData.success) setSubscription(subData.data);
 

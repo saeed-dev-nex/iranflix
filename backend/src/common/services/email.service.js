@@ -1,26 +1,46 @@
 import nodemailer from 'nodemailer';
 
-const sendEmail = async (options) => {
-  // 1. Create Transporter
-  const transporter = nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
-    port: process.env.SMTP_PORT,
-    auth: {
-      user: process.env.SMTP_EMAIL,
-      pass: process.env.SMTP_PASSWORD,
-    },
-  });
+// Mail delivery. Without SMTP configured, development simulates sending
+// (metadata only — never the body, which may contain OTP codes) so local
+// signup flows keep working; production throws so misconfiguration is loud.
+let transporter = null;
 
-  // 2. Define Email Options
-  const mailOptions = {
-    from: `${process.env.FROM_NAME} <${process.env.FROM_EMAIL}>`,
+const getTransporter = () => {
+  if (!transporter) {
+    const port = Number(process.env.SMTP_PORT) || 587;
+    transporter = nodemailer.createTransport({
+      host: process.env.SMTP_HOST,
+      port,
+      secure: port === 465,
+      auth: {
+        user: process.env.SMTP_EMAIL,
+        pass: process.env.SMTP_PASSWORD,
+      },
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 20000,
+    });
+  }
+  return transporter;
+};
+
+const sendEmail = async (options) => {
+  if (!process.env.SMTP_HOST || !process.env.SMTP_EMAIL) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('SMTP is not configured');
+    }
+    console.log(
+      `[email simulation] to=${options.email} subject="${options.subject}" (body withheld)`
+    );
+    return { simulated: true };
+  }
+
+  await getTransporter().sendMail({
+    from: `${process.env.FROM_NAME || 'IRFlix'} <${process.env.FROM_EMAIL || process.env.SMTP_EMAIL}>`,
     to: options.email,
     subject: options.subject,
-    html: options.message, // We will send HTML content
-  };
-
-  // 3. Send Email
-  await transporter.sendMail(mailOptions);
+    html: options.message,
+  });
 };
 
 export default sendEmail;

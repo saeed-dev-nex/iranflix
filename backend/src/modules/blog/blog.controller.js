@@ -1,5 +1,19 @@
 import Blog from './blog.model.js';
 import AppError from '../../common/utils/AppError.js';
+import { escapeRegex, pagination } from '../../common/utils/security.js';
+
+const ADMIN_ROLES = ['admin', 'superadmin', 'blog_admin'];
+const isBlogAdmin = (req) => req.user && ADMIN_ROLES.includes(req.user.role);
+// A post is publicly visible only when published and not archived (H8).
+const canSeePost = (req, post) => {
+  if (post.isPublished && !post.isArchived) return true;
+  if (!isBlogAdmin(req)) return false;
+  if (req.user.role === 'superadmin') return true;
+  return (
+    post.author?.toString() === req.user.id ||
+    post.assigned_admin?.toString() === req.user.id
+  );
+};
 
 // Helper to extract image URLs from HTML content
 const extractImages = (content) => {
@@ -37,38 +51,18 @@ export const createPost = async (req, res, next) => {
 
 // @desc    Get all blog posts
 // @route   GET /api/blog
-// @access  Public
+// @access  Public (drafts/archived: admins only, scoped to own/assigned)
 export const getAllPosts = async (req, res, next) => {
   try {
-    let query;
+    // Allowlisted filters only — no operator transform of user input (H8).
+    const filter = {};
+    const admin = isBlogAdmin(req);
 
-    // Copy req.query
-    const reqQuery = { ...req.query };
-
-    // Fields to exclude
-    const removeFields = [
-      'select',
-      'sort',
-      'page',
-      'limit',
-      'search',
-      'status',
-    ];
-    removeFields.forEach((param) => delete reqQuery[param]);
-
-    // Create query string
-    let queryStr = JSON.stringify(reqQuery);
-
-    // Create operators ($gt, $gte, etc)
-    queryStr = queryStr.replace(
-      /\b(gt|gte|lt|lte|in)\b/g,
-      (match) => `$${match}`
-    );
-
-    let filter = JSON.parse(queryStr);
-
-    // Handle Status
-    if (req.query.status === 'archived') {
+    if (!admin) {
+      // Public/regular users: published, non-archived, regardless of query.
+      filter.isPublished = true;
+      filter.isArchived = { $ne: true };
+    } else if (req.query.status === 'archived') {
       filter.isArchived = true;
     } else if (req.query.status === 'draft') {
       filter.isPublished = false;
@@ -77,81 +71,60 @@ export const getAllPosts = async (req, res, next) => {
       filter.isPublished = true;
       filter.isArchived = { $ne: true };
     } else {
-      // Default: show non-archived posts
       filter.isArchived = { $ne: true };
     }
 
-    // Search functionality
-    if (req.query.search) {
-      const searchRegex = new RegExp(req.query.search, 'i');
-      filter.$or = [{ title: searchRegex }, { content: searchRegex }];
+    if (typeof req.query.category === 'string') {
+      filter.category = req.query.category.slice(0, 100);
     }
-
-    // If user is logged in (Admin) and not SuperAdmin, restrict to own posts
-    if (
-      req.user &&
-      (req.user.role === 'admin' || req.user.role === 'superadmin')
-    ) {
-      if (req.user.role !== 'superadmin') {
-        filter.$or = [{ author: req.user.id }, { assigned_admin: req.user.id }];
-      }
+    if (typeof req.query.tag === 'string') {
+      filter.tags = req.query.tag.slice(0, 100);
     }
+    if (req.query.isFeatured === 'true') filter.isFeatured = true;
+    if (req.query.isBreaking === 'true') filter.isBreaking = true;
+    if (req.query.isSpecial === 'true') filter.isSpecial = true;
 
-    query = Blog.find(filter);
-
-    // Select Fields
-    if (req.query.select) {
-      const fields = req.query.select.split(',').join(' ');
-      query = query.select(fields);
+    const and = [];
+    if (typeof req.query.search === 'string' && req.query.search) {
+      const rx = new RegExp(escapeRegex(req.query.search.slice(0, 100)), 'i');
+      and.push({ $or: [{ title: rx }, { content: rx }] });
     }
-
-    // Sort
-    if (req.query.sort) {
-      const sortBy = req.query.sort.split(',').join(' ');
-      query = query.sort(sortBy);
-    } else {
-      query = query.sort('-createdAt');
+    // Non-superadmin admins are scoped to own/assigned posts; combined
+    // with $and so search can never clobber the scope.
+    if (admin && req.user.role !== 'superadmin') {
+      and.push({
+        $or: [{ author: req.user.id }, { assigned_admin: req.user.id }],
+      });
     }
+    if (and.length) filter.$and = and;
 
-    // Pagination
-    const page = parseInt(req.query.page, 10) || 1;
-    const limit = parseInt(req.query.limit, 10) || 20; // Default limit 20
-    const startIndex = (page - 1) * limit;
-    const endIndex = page * limit;
+    const SORTS = {
+      newest: '-createdAt',
+      oldest: 'createdAt',
+      views: '-views',
+      title: 'title',
+    };
+    const sortBy = SORTS[req.query.sort] || '-createdAt';
+    const { page, limit, skip } = pagination(req.query);
 
-    // Count total documents matching the filter
     const total = await Blog.countDocuments(filter);
+    const posts = await Blog.find(filter)
+      .sort(sortBy)
+      .skip(skip)
+      .limit(limit)
+      .populate({ path: 'author', select: 'username avatar firstName lastName' });
 
-    query = query.skip(startIndex).limit(limit);
-
-    // Executing query
-    const posts = await query.populate({
-      path: 'author',
-      select: 'name email avatar firstName lastName',
-    });
-
-    // Pagination result
-    const pagination = {};
-
-    if (endIndex < total) {
-      pagination.next = {
-        page: page + 1,
-        limit,
-      };
+    const paginationResult = {};
+    if (skip + posts.length < total) {
+      paginationResult.next = { page: page + 1, limit };
     }
-
-    if (startIndex > 0) {
-      pagination.prev = {
-        page: page - 1,
-        limit,
-      };
-    }
+    if (page > 1) paginationResult.prev = { page: page - 1, limit };
 
     res.status(200).json({
       success: true,
       count: posts.length,
       total,
-      pagination,
+      pagination: paginationResult,
       data: posts,
     });
   } catch (error) {
@@ -171,10 +144,10 @@ export const getPostById = async (req, res, next) => {
 
     const post = await Blog.findById(req.params.id).populate({
       path: 'author',
-      select: 'name email avatar firstName lastName',
+      select: 'username avatar firstName lastName',
     });
 
-    if (!post) {
+    if (!post || !canSeePost(req, post)) {
       return next(
         new AppError(`Post not found with id of ${req.params.id}`, 404)
       );
@@ -196,10 +169,10 @@ export const getPostBySlug = async (req, res, next) => {
   try {
     const post = await Blog.findOne({ slug: req.params.slug }).populate({
       path: 'author',
-      select: 'name email avatar firstName lastName',
+      select: 'username avatar firstName lastName',
     });
 
-    if (!post) {
+    if (!post || !canSeePost(req, post)) {
       return next(
         new AppError(`Post not found with slug of ${req.params.slug}`, 404)
       );
@@ -274,6 +247,9 @@ export const updatePost = async (req, res, next) => {
 export const getBlogCategories = async (req, res, next) => {
   try {
     const categories = await Blog.aggregate([
+      ...(isBlogAdmin(req)
+        ? []
+        : [{ $match: { isPublished: true, isArchived: { $ne: true } } }]),
       {
         $group: {
           _id: '$category',

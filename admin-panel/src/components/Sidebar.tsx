@@ -35,6 +35,7 @@ import {
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { logout } from '../store/slices/authSlice';
+import { hasPermission } from '../utils/auth';
 import type { RootState } from '../store';
 import { useSocket } from '../context/SocketContext';
 import logo from '../assets/LOGO.png';
@@ -150,7 +151,7 @@ const Sidebar = ({
       text: 'تنظیمات',
       icon: <GearIcon size={24} />,
       path: '/settings',
-      permission: 'always',
+      permission: 'admin_only',
     },
     {
       text: 'اشتراک‌ها',
@@ -172,12 +173,11 @@ const Sidebar = ({
     },
   ];
 
-  const menuItems = allMenuItems.filter((item) => {
-    if (user?.role === 'superadmin') return true;
-    if (item.permission === 'always') return true;
-    if (item.permission === 'superadmin_only') return false;
-    return user?.permissions?.includes(item.permission);
-  });
+  // Same permission model as the route guards (utils/auth), so the menu
+  // and direct-URL access can never disagree.
+  const menuItems = allMenuItems.filter((item) =>
+    hasPermission(user, item.permission)
+  );
 
   const handleLogout = () => {
     dispatch(logout());
@@ -211,7 +211,7 @@ const Sidebar = ({
             display: collapsed ? 'block' : 'none',
           }}
         >
-          <img src={logoIcon} alt='IRFLIX' sx={{ width: 40, height: 40 }} />
+          <img src={logoIcon} alt='IRFLIX' style={{ width: 40, height: 40 }} />
         </Box>
         {!collapsed && (
           <Typography variant='h5' fontWeight='bold' sx={{ color: '#fff' }}>

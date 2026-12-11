@@ -43,7 +43,7 @@ const OnboardingWizard = ({ onComplete }: { onComplete: () => void }) => {
 
       try {
         const res = await fetch(
-          'http://localhost:5000/api/onboarding/options',
+          '/api/onboarding/options',
           {
             headers: {
               Authorization: `Bearer ${token}`,
@@ -80,7 +80,7 @@ const OnboardingWizard = ({ onComplete }: { onComplete: () => void }) => {
 
       try {
         const res = await fetch(
-          `http://localhost:5000/api/onboarding/search-actors?query=${encodeURIComponent(
+          `/api/onboarding/search-actors?query=${encodeURIComponent(
             actorQuery
           )}`,
           {
@@ -168,7 +168,7 @@ const OnboardingWizard = ({ onComplete }: { onComplete: () => void }) => {
     };
 
     try {
-      await fetch('http://localhost:5000/api/onboarding/save', {
+      await fetch('/api/onboarding/save', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

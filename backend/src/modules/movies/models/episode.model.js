@@ -25,11 +25,12 @@ const episodeSchema = new mongoose.Schema(
 
     // --- Media ---
     still_path: String, // عکس صحنه (Thumbnail)
-    video_source: String, // Legacy: لینک فایل ویدیویی این قسمت
+    video_source: { type: String, select: false }, // audit C4
 
     // Multi-quality Stream Links
-    stream_links: [
-      {
+    stream_links: {
+      type: [
+        {
         quality: {
           type: String,
           enum: ['480p', '720p', '1080p', '2k', '4k'],
@@ -37,9 +38,11 @@ const episodeSchema = new mongoose.Schema(
         },
         url: { type: String, required: true },
         is_dubbed: { type: Boolean, default: false },
-        is_default: { type: Boolean, default: false },
-      },
-    ],
+          is_default: { type: Boolean, default: false },
+        },
+      ],
+      select: false,
+    },
 
     subtitles: [
       {

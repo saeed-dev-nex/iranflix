@@ -10,7 +10,8 @@ import { canAccessContent } from '@/lib/checkAccess';
 import AccessDeniedMessage from '@/components/shared/AccessDeniedMessage';
 import { getMySubscription } from '@/lib/api';
 
-export const revalidate = 60;
+// Personalized response (plan-filtered stream links) — never ISR-cache it.
+export const dynamic = 'force-dynamic';
 
 export default async function MovieDetailsPage({
   params,
@@ -20,7 +21,7 @@ export default async function MovieDetailsPage({
   const { id } = await params;
   const session = await getServerSession(authOptions);
   
-  const movieResponse = await getMovieBySlug(id);
+  const movieResponse = await getMovieBySlug(id, session?.user?.accessToken);
   const movie = movieResponse?.data;
 
   // Access Control Logic
