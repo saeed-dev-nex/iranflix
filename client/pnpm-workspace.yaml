@@ -1,0 +1,8 @@
+# pnpm settings (pnpm >= 11 reads these from here, not package.json)
+overrides:
+  jsdom: 31.0.1
+  tldts: 7.6.6
+  tldts-core: 7.6.6
+onlyBuiltDependencies:
+  - sharp
+  - unrs-resolver
