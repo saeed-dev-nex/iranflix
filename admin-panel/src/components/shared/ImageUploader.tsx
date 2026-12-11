@@ -11,7 +11,7 @@ import {
 } from '@mui/material';
 import {
   CloudArrowUp,
-  Image as ImageIcon,
+
   Trash,
   PencilSimple,
   Link as LinkIcon,

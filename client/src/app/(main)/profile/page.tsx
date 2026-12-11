@@ -78,7 +78,7 @@ export default function ProfilePage() {
             // Map backend structure to Movie[]
             // Backend returns: [{ contentId: MovieObject, contentType: '...', addedAt: ... }]
             const mapped = favData.data.map(
-              (f: { contentId: Movie }) => f.contentId
+              (f) => f.contentId as Movie
             );
             setFavorites(mapped);
           }
@@ -504,7 +504,6 @@ export default function ProfilePage() {
                   <h2 className='text-2xl font-bold text-white mb-6'>
                     لیست علاقه‌مندی‌ها
                   </h2>
-                  {/* @ts-expect-error - Temporary mock mismatch bypass */}
                   <MovieGrid movies={favorites} />
                 </div>
               )}

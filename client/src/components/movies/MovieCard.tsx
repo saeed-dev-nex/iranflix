@@ -74,7 +74,7 @@ export default function MovieCard({ movie }: MovieCardProps) {
                 ? `https://image.tmdb.org/t/p/w500${movie.poster_path}`
                 : '/assets/images/placeholder.jpg'
             }
-            alt={movie.title || movie.name}
+            alt={movie.title || movie.name || ''}
             className='h-full w-full object-cover transition-transform duration-700 ease-in-out group-hover:scale-110'
             sizes='(max-width: 768px) 50vw, (max-width: 1200px) 33vw, 20vw'
             unoptimized

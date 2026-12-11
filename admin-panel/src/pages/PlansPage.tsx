@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Box,
   Typography,
@@ -36,10 +36,32 @@ import api from '../config/axios';
 import { useFormik } from 'formik';
 import * as Yup from 'yup';
 import RefreshButton from '../components/shared/RefreshButton';
+import type { SubscriptionPlan, PlanContentAccess, PlanBonus } from '../types';
+
+interface PlanFormValues {
+  name: string;
+  description: string;
+  price: {
+    monthly: number;
+    quarterly: number;
+    semiannual: number;
+    annual: number;
+  };
+  constraints: {
+    quality: string;
+    concurrentStreams: number;
+    maxPlaylists: number;
+    maxItems: number;
+    contentAccess: PlanContentAccess[];
+    adsEnabled: boolean;
+    downloadEnabled: boolean;
+  };
+  bonuses: PlanBonus[];
+}
 
 const PlansPage = () => {
-  const [plans, setPlans] = useState([]);
-  const [editPlan, setEditPlan] = useState(null);
+  const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
+  const [editPlan, setEditPlan] = useState<(Omit<SubscriptionPlan, 'constraints'> & { constraints: SubscriptionPlan['constraints'] & { contentAccess: PlanContentAccess[] } }) | null>(null);
   const [open, setOpen] = useState(false);
 
   const fetchPlans = async () => {
@@ -55,10 +77,10 @@ const PlansPage = () => {
     fetchPlans();
   }, []);
 
-  const handleEdit = (plan) => {
+  const handleEdit = (plan: SubscriptionPlan) => {
     // Normalize contentAccess to objects if strictly strings (legacy data support)
     const normalizedContentAccess = (plan.constraints.contentAccess || []).map(
-      (c) => (typeof c === 'string' ? { value: c, label: c } : c)
+      (c): PlanContentAccess => (typeof c === 'string' ? { value: c, label: c } : c)
     );
 
     setEditPlan({
@@ -76,7 +98,7 @@ const PlansPage = () => {
     setEditPlan(null);
   };
 
-  const formik = useFormik({
+  const formik = useFormik<PlanFormValues>({
     initialValues: {
       name: editPlan?.name || '',
       description: editPlan?.description || '',
@@ -106,6 +128,7 @@ const PlansPage = () => {
     }),
     onSubmit: async (values) => {
       try {
+        if (!editPlan) return;
         await api.put(`/admin/plans/${editPlan.id}`, values);
         fetchPlans();
         handleClose();
@@ -161,14 +184,14 @@ const PlansPage = () => {
           <Box component='form' mt={1}>
             <Grid container spacing={3}>
               {/* General Info */}
-              <Grid item xs={12} md={6}>
+              <Grid size={{ xs: 12, md: 6 }}>
                 <TextField
                   fullWidth
                   label='نام پلن'
                   {...formik.getFieldProps('name')}
                 />
               </Grid>
-              <Grid item xs={12} md={6}>
+              <Grid size={{ xs: 12, md: 6 }}>
                 <TextField
                   fullWidth
                   label='توضیحات'
@@ -177,12 +200,12 @@ const PlansPage = () => {
               </Grid>
 
               {/* Pricing */}
-              <Grid item xs={12}>
+              <Grid size={{ xs: 12 }}>
                 <Typography variant='h6' gutterBottom>
                   قیمت‌گذاری (تومان)
                 </Typography>
                 <Grid container spacing={2}>
-                  <Grid item xs={6} md={3}>
+                  <Grid size={{ xs: 6, md: 3 }}>
                     <TextField
                       fullWidth
                       label='ماهانه'
@@ -190,7 +213,7 @@ const PlansPage = () => {
                       {...formik.getFieldProps('price.monthly')}
                     />
                   </Grid>
-                  <Grid item xs={6} md={3}>
+                  <Grid size={{ xs: 6, md: 3 }}>
                     <TextField
                       fullWidth
                       label='سه‌ماهه'
@@ -198,7 +221,7 @@ const PlansPage = () => {
                       {...formik.getFieldProps('price.quarterly')}
                     />
                   </Grid>
-                  <Grid item xs={6} md={3}>
+                  <Grid size={{ xs: 6, md: 3 }}>
                     <TextField
                       fullWidth
                       label='شش‌ماهه'
@@ -206,7 +229,7 @@ const PlansPage = () => {
                       {...formik.getFieldProps('price.semiannual')}
                     />
                   </Grid>
-                  <Grid item xs={6} md={3}>
+                  <Grid size={{ xs: 6, md: 3 }}>
                     <TextField
                       fullWidth
                       label='سالانه'
@@ -217,17 +240,17 @@ const PlansPage = () => {
                 </Grid>
               </Grid>
 
-              <Grid item xs={12}>
+              <Grid size={{ xs: 12 }}>
                 <Divider />
               </Grid>
 
               {/* Constraints */}
-              <Grid item xs={12}>
+              <Grid size={{ xs: 12 }}>
                 <Typography variant='h6' gutterBottom>
                   محدودیت‌ها و ویژگی‌ها
                 </Typography>
                 <Grid container spacing={2}>
-                  <Grid item xs={12} md={6}>
+                  <Grid size={{ xs: 12, md: 6 }}>
                     <FormControl fullWidth>
                       <InputLabel>کیفیت پخش</InputLabel>
                       <Select
@@ -241,7 +264,7 @@ const PlansPage = () => {
                       </Select>
                     </FormControl>
                   </Grid>
-                  <Grid item xs={12} md={6}>
+                  <Grid size={{ xs: 12, md: 6 }}>
                     <TextField
                       fullWidth
                       label='تعداد کاربر همزمان'
@@ -249,7 +272,7 @@ const PlansPage = () => {
                       {...formik.getFieldProps('constraints.concurrentStreams')}
                     />
                   </Grid>
-                  <Grid item xs={12} md={6}>
+                  <Grid size={{ xs: 12, md: 6 }}>
                     <TextField
                       fullWidth
                       label='حداکثر لیست پخش (-1 نامحدود)'
@@ -257,7 +280,7 @@ const PlansPage = () => {
                       {...formik.getFieldProps('constraints.maxPlaylists')}
                     />
                   </Grid>
-                  <Grid item xs={12} md={6}>
+                  <Grid size={{ xs: 12, md: 6 }}>
                     <TextField
                       fullWidth
                       label='ظرفیت کتابخانه (-1 نامحدود)'
@@ -265,7 +288,7 @@ const PlansPage = () => {
                       {...formik.getFieldProps('constraints.maxItems')}
                     />
                   </Grid>
-                  <Grid item xs={12} md={6}>
+                  <Grid size={{ xs: 12, md: 6 }}>
                     <FormControlLabel
                       control={
                         <Checkbox
@@ -276,7 +299,7 @@ const PlansPage = () => {
                       label='نمایش تبلیغات'
                     />
                   </Grid>
-                  <Grid item xs={12} md={6}>
+                  <Grid size={{ xs: 12, md: 6 }}>
                     <FormControlLabel
                       control={
                         <Checkbox
@@ -292,12 +315,12 @@ const PlansPage = () => {
                 </Grid>
               </Grid>
 
-              <Grid item xs={12}>
+              <Grid size={{ xs: 12 }}>
                 <Divider />
               </Grid>
 
               {/* Content Access (Dynamic List) */}
-              <Grid item xs={12}>
+              <Grid size={{ xs: 12 }}>
                 <Box
                   display='flex'
                   justifyContent='space-between'
@@ -376,31 +399,29 @@ const PlansPage = () => {
                 ))}
               </Grid>
 
-              <Grid item xs={12}>
+              <Grid size={{ xs: 12 }}>
                 <Divider />
               </Grid>
 
               {/* Bonuses */}
-              <Grid item xs={12}>
+              <Grid size={{ xs: 12 }}>
                 <Typography variant='h6' gutterBottom>
                   جوایز و بونوس‌ها
                 </Typography>
                 <Grid container spacing={2}>
-                  <Grid item xs={6}>
+                  <Grid size={{ xs: 6 }}>
                     <TextField
                       fullWidth
                       label='هدیه خرید ۶ ماهه (ماه)'
                       type='number'
                       value={
-                        // @ts-ignore
-                        formik.values.bonuses?.find(
+                                        formik.values.bonuses?.find(
                           (b) => b.purchaseDuration === 6
                         )?.rewardMonths || 0
                       }
                       onChange={(e) => {
                         const val = parseInt(e.target.value);
-                        // @ts-ignore
-                        let newBonuses = [...(formik.values.bonuses || [])];
+                                        let newBonuses = [...(formik.values.bonuses || [])];
                         const idx = newBonuses.findIndex(
                           (b) => b.purchaseDuration === 6
                         );
@@ -417,21 +438,19 @@ const PlansPage = () => {
                       }}
                     />
                   </Grid>
-                  <Grid item xs={6}>
+                  <Grid size={{ xs: 6 }}>
                     <TextField
                       fullWidth
                       label='هدیه خرید ۱۲ ماهه (ماه)'
                       type='number'
                       value={
-                        // @ts-ignore
-                        formik.values.bonuses?.find(
+                                        formik.values.bonuses?.find(
                           (b) => b.purchaseDuration === 12
                         )?.rewardMonths || 0
                       }
                       onChange={(e) => {
                         const val = parseInt(e.target.value);
-                        // @ts-ignore
-                        let newBonuses = [...(formik.values.bonuses || [])];
+                                        let newBonuses = [...(formik.values.bonuses || [])];
                         const idx = newBonuses.findIndex(
                           (b) => b.purchaseDuration === 12
                         );
@@ -456,7 +475,7 @@ const PlansPage = () => {
         <DialogActions>
           <Button onClick={handleClose}>لغو</Button>
           <Button
-            onClick={formik.handleSubmit}
+            onClick={() => formik.handleSubmit()}
             variant='contained'
             color='primary'
             startIcon={<SaveIcon />}

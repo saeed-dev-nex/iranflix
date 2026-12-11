@@ -36,7 +36,7 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
   error,
   helperText,
 }) => {
-  const quillRef = useRef<ReactQuill>(null);
+  const quillRef = useRef<InstanceType<typeof ReactQuill>>(null);
 
   // Dialog States
   const [editorImageDialog, setEditorImageDialog] = useState(false);

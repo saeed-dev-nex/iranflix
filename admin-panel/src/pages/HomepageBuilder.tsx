@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import {
   DndContext,
   closestCenter,
@@ -38,7 +38,7 @@ import {
 import axios from '../config/axios';
 import { toast } from 'react-hot-toast';
 import ConfigModal from '../components/ConfigModal';
-import RefreshButton from '../components/shared/RefreshButton';
+
 
 // Mock initial data - replace with API call
 const initialWidgets: any[] = [];

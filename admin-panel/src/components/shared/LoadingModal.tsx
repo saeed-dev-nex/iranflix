@@ -4,7 +4,7 @@ import {
   DialogContent,
   CircularProgress,
   Typography,
-  Box,
+
 } from "@mui/material";
 
 interface LoadingModalProps {

@@ -76,7 +76,7 @@ const SettingsPage = () => {
         }}
       >
         <Grid container spacing={3}>
-          <Grid item xs={12} md={6}>
+          <Grid size={{ xs: 12, md: 6 }}>
             <TextField
               fullWidth
               label='عنوان سایت'
@@ -85,7 +85,7 @@ const SettingsPage = () => {
               onChange={handleChange}
             />
           </Grid>
-          <Grid item xs={12} md={6}>
+          <Grid size={{ xs: 12, md: 6 }}>
             <TextField
               fullWidth
               label='توضیحات سایت'
@@ -94,7 +94,7 @@ const SettingsPage = () => {
               onChange={handleChange}
             />
           </Grid>
-          <Grid item xs={12} md={6}>
+          <Grid size={{ xs: 12, md: 6 }}>
             <TextField
               fullWidth
               label='فونت پیش‌فرض'
@@ -103,7 +103,7 @@ const SettingsPage = () => {
               onChange={handleChange}
             />
           </Grid>
-          <Grid item xs={12} md={6}>
+          <Grid size={{ xs: 12, md: 6 }}>
             <TextField
               fullWidth
               label='رنگ اصلی (Hex)'
@@ -113,7 +113,7 @@ const SettingsPage = () => {
               dir='ltr'
             />
           </Grid>
-          <Grid item xs={12}>
+          <Grid size={{ xs: 12 }}>
             <FormControlLabel
               control={
                 <Switch
@@ -125,7 +125,7 @@ const SettingsPage = () => {
               label='حالت تعمیر و نگهداری'
             />
           </Grid>
-          <Grid item xs={12}>
+          <Grid size={{ xs: 12 }}>
             <Button
               variant='contained'
               size='large'

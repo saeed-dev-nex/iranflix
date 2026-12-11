@@ -7,7 +7,7 @@ import { Movie } from '@/types';
 import { useSession } from 'next-auth/react';
 import AddToPlaylistModal from '@/components/shared/AddToPlaylistModal';
 import { useFavorites } from '@/hooks/useFavorites';
-import { getAccessBadgeColor } from '@/lib/checkAccess';
+import { getAccessBadgeColor, getAccessConfig } from '@/lib/checkAccess';
 
 interface HeroSliderProps {
   slides: Movie[];
@@ -83,7 +83,7 @@ function HeroSlideItem({ slide }: { slide: Movie }) {
                 ? new Date(slide.release_date).getFullYear()
                 : ''}
             </span>
-            {slide.duration && <span>{slide.duration} دقیقه</span>}
+            {slide.runtime && <span>{slide.runtime} دقیقه</span>}
             <span className='text-yellow-400'>★ {slide.vote_average}</span>
           </div>
 
@@ -92,7 +92,7 @@ function HeroSlideItem({ slide }: { slide: Movie }) {
           </h1>
 
           <p className='text-gray-300 text-lg line-clamp-3 md:line-clamp-none'>
-            {slide.description}
+            {slide.overview}
           </p>
 
           <div className='flex items-center gap-4 pt-4'>

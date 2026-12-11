@@ -10,7 +10,7 @@ import {
   Stack,
   LinearProgress,
   IconButton,
-  Tooltip,
+
   Collapse,
 } from '@mui/material';
 import {
@@ -43,7 +43,7 @@ interface ImportResult {
 
 const BulkStreamLinksUpload: React.FC<BulkStreamLinksUploadProps> = ({
   seriesId,
-  seriesName,
+
   onSuccess,
 }) => {
   const [loading, setLoading] = useState(false);

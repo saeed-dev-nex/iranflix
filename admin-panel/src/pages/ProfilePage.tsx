@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import {
   Box,
   Typography,
@@ -6,8 +6,8 @@ import {
   TextField,
   Button,
   Grid,
-  Avatar,
-  Divider,
+
+
   Alert,
   CircularProgress,
 } from "@mui/material";
@@ -137,7 +137,7 @@ const ProfilePage = () => {
 
       <Grid container spacing={3}>
         {/* Profile Info */}
-        <Grid item xs={12} md={6}>
+        <Grid size={{ xs: 12, md: 6 }}>
           <Paper sx={{ p: 3, borderRadius: 4 }}>
             <Typography variant="h6" fontWeight="bold" sx={{ mb: 2 }}>
               اطلاعات شخصی
@@ -152,6 +152,7 @@ const ProfilePage = () => {
             <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
               <Box sx={{ display: "flex", justifyContent: "center", mb: 2 }}>
                 <ImageUpload
+                  label='تصویر پروفایل'
                   value={profileData.avatar}
                   onChange={(url) =>
                     setProfileData({ ...profileData, avatar: url })
@@ -207,7 +208,7 @@ const ProfilePage = () => {
         </Grid>
 
         {/* Change Password */}
-        <Grid item xs={12} md={6}>
+        <Grid size={{ xs: 12, md: 6 }}>
           <Paper sx={{ p: 3, borderRadius: 4 }}>
             <Typography variant="h6" fontWeight="bold" sx={{ mb: 2 }}>
               تغییر رمز عبور

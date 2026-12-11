@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Box,
   Typography,
@@ -27,10 +27,11 @@ import { useFormik } from 'formik';
 import * as Yup from 'yup';
 import JalaliDatePicker from '../components/shared/JalaliDatePicker';
 import RefreshButton from '../components/shared/RefreshButton';
+import type { Coupon, SubscriptionPlan } from '../types';
 
 const CouponsPage = () => {
-  const [coupons, setCoupons] = useState([]);
-  const [plans, setPlans] = useState([]);
+  const [coupons, setCoupons] = useState<Coupon[]>([]);
+  const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
   const [open, setOpen] = useState(false);
 
   const fetchCoupons = async () => {
@@ -56,7 +57,7 @@ const CouponsPage = () => {
     fetchPlans();
   }, []);
 
-  const handleDelete = async (id) => {
+  const handleDelete = async (id: string) => {
     if (window.confirm('آیا از حذف این کوپن مطمئن هستید؟')) {
       await api.delete(`/admin/coupons/${id}`);
       fetchCoupons();
@@ -139,14 +140,14 @@ const CouponsPage = () => {
                 </TableCell>
                 <TableCell>
                   <Box display='flex' flexDirection='column' gap={0.5}>
-                    {coupon.targetPlans?.length > 0 && (
+                    {(coupon.targetPlans?.length ?? 0) > 0 && (
                       <Typography variant='caption' color='primary'>
-                        طرح‌ها: {coupon.targetPlans.join(', ')}
+                        طرح‌ها: {(coupon.targetPlans ?? []).join(', ')}
                       </Typography>
                     )}
-                    {coupon.targetDurations?.length > 0 && (
+                    {(coupon.targetDurations?.length ?? 0) > 0 && (
                       <Typography variant='caption' color='secondary'>
-                        مدت: {coupon.targetDurations.join(', ')} ماه
+                        مدت: {(coupon.targetDurations ?? []).join(', ')} ماه
                       </Typography>
                     )}
                     {!coupon.targetPlans?.length &&

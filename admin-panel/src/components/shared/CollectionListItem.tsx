@@ -17,17 +17,16 @@ import {
   ListItemText,
   ListItemSecondaryAction,
 } from '@mui/material';
-import type { Film } from '../../types';
+import type {} from '../../types';
 import {
   PencilSimpleIcon,
-  StarIcon,
+
   TrashIcon,
   ArrowCounterClockwise,
   CaretDown,
   CaretUp,
 } from '@phosphor-icons/react';
 import { getStatusColor, getStatusLabel } from '../../utils/helperFunctions';
-import { useNavigate } from 'react-router-dom';
 
 interface CollectionListItemProps {
   media: any; // Using any for now to accommodate the items property
@@ -50,7 +49,6 @@ function CollectionListItem({
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
   const [expanded, setExpanded] = useState(false);
   const open = Boolean(anchorEl);
-  const navigate = useNavigate();
 
   const handleClick = (event: React.MouseEvent<HTMLDivElement>) => {
     setAnchorEl(event.currentTarget);

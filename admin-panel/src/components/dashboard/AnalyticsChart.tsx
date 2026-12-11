@@ -111,7 +111,7 @@ const AnalyticsChart: React.FC<AnalyticsChartProps> = ({ data }) => {
         return (
           <AreaChart data={chartData}>
             <defs>
-              {data.series.map((serie, index) => (
+              {data.series.map((_serie, index) => (
                 <linearGradient
                   key={`color${index}`}
                   id={`color${index}`}

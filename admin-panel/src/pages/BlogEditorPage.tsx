@@ -1,11 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Box,
   Typography,
   Grid,
   Stack,
-  useMediaQuery,
-  useTheme,
 } from '@mui/material';
 import { useNavigate, useParams } from 'react-router-dom';
 import axios from '../config/axios';
@@ -33,12 +31,10 @@ const validationSchema = yup.object({
 const BlogEditorPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const theme = useTheme();
   // Standard breakpoints: xs: 0, sm: 600, md: 900, lg: 1200, xl: 1536
-  const isMobile = useMediaQuery(theme.breakpoints.down('md'));
 
   const [loading, setLoading] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const [uploading] = useState(false);
   const [admins, setAdmins] = useState<any[]>([]);
   const { user } = useSelector((state: any) => state.auth);
 
@@ -120,7 +116,10 @@ const BlogEditorPage = () => {
       setLoading(true);
       try {
         // Sanitize data
-        const data = { ...values };
+        const data: Omit<typeof values, 'assigned_admin' | 'linkedContent'> & {
+          assigned_admin: string | null;
+          linkedContent: { kind: string; item: string | null };
+        } = { ...values };
 
         // Remove immutable and system fields
         if ('_id' in data) delete (data as any)._id;

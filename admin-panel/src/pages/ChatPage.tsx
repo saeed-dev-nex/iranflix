@@ -9,6 +9,7 @@ import {
   Stack,
   List,
   ListItem,
+  ListItemButton,
   ListItemAvatar,
   ListItemText,
   Divider,
@@ -155,14 +156,14 @@ const ChatPage = () => {
 
               return (
                 <React.Fragment key={admin._id}>
-                  <ListItem
-                    button
-                    selected={selectedUser?._id === admin._id}
-                    onClick={() => {
-                      setSelectedUser(admin);
-                      resetUnreadCountForUser(admin._id);
-                    }}
-                  >
+                  <ListItem disablePadding>
+                    <ListItemButton
+                      selected={selectedUser?._id === admin._id}
+                      onClick={() => {
+                        setSelectedUser(admin);
+                        resetUnreadCountForUser(admin._id);
+                      }}
+                    >
                     <ListItemAvatar>
                       <Box sx={{ position: 'relative' }}>
                         <Avatar src={admin.avatar} />
@@ -203,6 +204,7 @@ const ChatPage = () => {
                       }
                       secondary={admin.role}
                     />
+                    </ListItemButton>
                   </ListItem>
                   <Divider component='li' />
                 </React.Fragment>

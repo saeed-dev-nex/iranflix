@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { FaSearch, FaTimes, FaFilm, FaTv, FaUser } from 'react-icons/fa';
 import { getMovies, getPersons, getGenres, getAvailableYears } from '@/lib/api';
 import Link from 'next/link';
+import type { Movie, Person } from '@/types';
 import Image from 'next/image';
 
 interface SearchModalProps {
@@ -76,9 +77,9 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
       if (selectedGenre) searchParams.genreId = selectedGenre;
       if (selectedYear) searchParams.year = selectedYear;
 
-      let moviesData = [];
-      let seriesData = [];
-      let personsData = [];
+      let moviesData: Movie[] = [];
+      let seriesData: Movie[] = [];
+      let personsData: Person[] = [];
 
       if (activeTab === 'all' || activeTab === 'movie') {
         const res = await getMovies({ ...searchParams, type: 'movie' });

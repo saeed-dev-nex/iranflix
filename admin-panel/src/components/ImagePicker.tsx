@@ -8,7 +8,7 @@ import {
   Typography,
   CircularProgress,
   TextField,
-  IconButton,
+
 } from "@mui/material";
 import {
   CloudArrowUp,
@@ -152,7 +152,7 @@ const ImagePicker: React.FC<ImagePickerProps> = ({ value, onChange }) => {
                   sx={{ maxHeight: 400, overflowY: "auto" }}
                 >
                   {images.map((img) => (
-                    <Grid item xs={3} sm={2} key={img.public_id}>
+                    <Grid size={{ xs: 3, sm: 2 }} key={img.public_id}>
                       <Box
                         onClick={() => onChange(img.secure_url)}
                         sx={{

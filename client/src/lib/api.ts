@@ -9,6 +9,7 @@ import {
   Comment,
   Person,
   Collection,
+  PlaylistItem,
   Widget,
 } from '@/types';
 
@@ -248,7 +249,12 @@ export const getTransactionHistory = async (token?: string) => {
 };
 
 export const mockPayment = async (
-  paymentData: { planId: string; simulateFailure?: boolean; duration?: number },
+  paymentData: {
+    planId: string;
+    simulateFailure?: boolean;
+    duration?: number;
+    couponCode?: string;
+  },
   token?: string
 ) => {
   // C2: mock checkout is dev-only and opt-in; never call it otherwise.
@@ -275,7 +281,11 @@ export const validateCoupon = async (
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  const { data } = await api.post<ApiResponse<unknown>>(
+  const { data } = await api.post<
+    ApiResponse<{ valid: boolean; calculatedDiscount: number }> & {
+      status?: string;
+    }
+  >(
     '/subscription/coupons/validate',
     { code, planId, duration },
     { headers }
@@ -488,7 +498,7 @@ export const getMyFavorites = async (token?: string) => {
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  const { data } = await api.get<ApiResponse<Movie[]>>('/users/favorites', {
+  const { data } = await api.get<ApiResponse<PlaylistItem[]>>('/users/favorites', {
     headers,
   });
   return data;

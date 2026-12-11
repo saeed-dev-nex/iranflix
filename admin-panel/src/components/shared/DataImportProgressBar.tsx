@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import { useEffect } from 'react';
 import {
   Box,
   Typography,
@@ -16,7 +16,6 @@ import { useSocket } from '../../context/SocketContext';
 
 const DataImportProgressBar = () => {
   const dispatch = useAppDispatch();
-  // @ts-expect-error state types are not yet updated with import slice
   const { active, percentage, message, type, title } = useAppSelector(
     (state) => state.import
   );
