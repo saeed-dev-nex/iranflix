@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import mongoose from 'mongoose';
 import jwt from 'jsonwebtoken';
 import User from './user.model.js';
 import ReferralLink from '../users/referralLink.model.js';
@@ -418,6 +419,76 @@ class AuthService {
       }
     }
     return { user, token: signToken(user) };
+  }
+  // First-run setup wizard: true only while no superadmin exists.
+  async getSetupStatus() {
+    const count = await User.countDocuments({ role: 'superadmin' });
+    return { needsSetup: count === 0 };
+  }
+
+  async setupSuperadmin({ username, email, password }) {
+    // Once a superadmin exists this route must be indistinguishable
+    // from a nonexistent one.
+    const notFound = () => new AppError('مسیر مورد نظر یافت نشد', 404);
+    if ((await User.countDocuments({ role: 'superadmin' })) > 0) {
+      throw notFound();
+    }
+
+    assertString(username, 'نام کاربری');
+    username = username.trim();
+    if (!/^[A-Za-z0-9_.-]{3,30}$/.test(username)) {
+      throw new AppError(
+        'نام کاربری باید ۳ تا ۳۰ کاراکتر و شامل حروف انگلیسی، عدد، نقطه، خط تیره یا زیرخط باشد',
+        400
+      );
+    }
+    email = normalizeEmail(email);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw new AppError('ایمیل وارد شده معتبر نیست', 400);
+    }
+    assertPasswordPolicy(password);
+
+    const existingUser = await User.findOne({ $or: [{ email }, { username }] });
+    if (existingUser) {
+      throw new AppError('ایمیل یا نام کاربری تکراری است', 409);
+    }
+
+    // Atomic claim: exactly one concurrent request can insert the lock.
+    const locks = mongoose.connection.db.collection('setup_locks');
+    try {
+      await locks.insertOne({ _id: 'superadmin-setup', createdAt: new Date() });
+    } catch (err) {
+      if (err && err.code === 11000) throw notFound();
+      throw err;
+    }
+
+    try {
+      // Re-check inside the lock (a superadmin may have been seeded
+      // between the first check and the claim).
+      if ((await User.countDocuments({ role: 'superadmin' })) > 0) {
+        throw notFound();
+      }
+      const created = await User.create({
+        username,
+        email,
+        password,
+        role: 'superadmin',
+        status: 'active',
+        authProvider: 'local',
+        avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(username)}&background=random`,
+      });
+      const user = await User.findById(created._id).select('+tokenVersion');
+      logger.info('First-run superadmin created via setup wizard');
+      return { user, token: signToken(user) };
+    } catch (err) {
+      // Release the claim so a failed attempt does not brick setup,
+      // unless a superadmin now exists (then keep it locked forever).
+      const count = await User.countDocuments({ role: 'superadmin' }).catch(() => 1);
+      if (count === 0) {
+        await locks.deleteOne({ _id: 'superadmin-setup' }).catch(() => {});
+      }
+      throw err;
+    }
   }
 }
 

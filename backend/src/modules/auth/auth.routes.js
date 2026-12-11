@@ -19,6 +19,8 @@ const noStore = (req, res, next) => {
 };
 
 // Public Routes
+router.get('/setup/status', authLimiter, authController.setupStatus);
+router.post('/setup/superadmin', noStore, loginLimiter, authController.setupSuperadmin);
 router.post('/login', loginLimiter, authController.login);
 router.post('/register', authLimiter, authController.register);
 router.post('/request-otp', authLimiter, authController.requestOtp);

@@ -137,3 +137,18 @@ export const getMe = catchAsync(async (req, res, next) => {
     data: user,
   });
 });
+
+export const setupStatus = catchAsync(async (req, res, next) => {
+  const data = await authService.getSetupStatus();
+  res.status(200).json({ success: true, data });
+});
+
+export const setupSuperadmin = catchAsync(async (req, res, next) => {
+  const { username, email, password } = req.body || {};
+  const { user, token } = await authService.setupSuperadmin({
+    username,
+    email,
+    password,
+  });
+  sendTokenResponse(user, token, res);
+});
