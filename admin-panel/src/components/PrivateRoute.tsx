@@ -4,6 +4,7 @@ import { useDispatch, useSelector } from "react-redux";
 import type { RootState } from "../store";
 import { logout } from "../store/slices/authSlice";
 import { isAdminRole, isTokenExpired, tokenExpiryMs } from "../utils/auth";
+import { fetchNeedsSetup } from "../utils/setup";
 
 /**
  * Panel gate (H1/M9): requires an unexpired token AND an admin role.
@@ -20,6 +21,20 @@ const PrivateRoute = () => {
 
   const valid =
     isAuthenticated && !isTokenExpired(token) && isAdminRole(user?.role);
+
+  // First-run: while no superadmin exists the wizard owns the panel.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const needs = await fetchNeedsSetup();
+      if (!cancelled && needs === true) {
+        navigate("/setup", { replace: true });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [navigate]);
 
   useEffect(() => {
     if (!valid) {

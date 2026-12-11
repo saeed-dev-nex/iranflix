@@ -3,6 +3,7 @@ import { Box, CircularProgress } from '@mui/material';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import MainLayout from './layouts/MainLayout';
 const LoginPage = lazy(() => import('./pages/LoginPage'));
+const SetupPage = lazy(() => import('./pages/SetupPage'));
 import PrivateRoute from './components/PrivateRoute';
 import PermissionRoute from './components/PermissionRoute';
 const FilmsPage = lazy(() => import('./pages/FilmsPage'));
@@ -41,6 +42,7 @@ function App() {
     >
     <Routes>
       <Route path='/login' element={<LoginPage />} />
+      <Route path='/setup' element={<SetupPage />} />
       <Route path='/register-admin' element={<RegisterAdminPage />} />
 
       <Route element={<PrivateRoute />}>

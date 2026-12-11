@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Box,
   Button,
@@ -12,6 +12,8 @@ import { useDispatch } from "react-redux";
 import axios from "../config/axios";
 import { loginSuccess } from "../store/slices/authSlice";
 import { clearAuthStorage, isAdminRole } from "../utils/auth";
+import { fetchNeedsSetup } from "../utils/setup";
+import { toast } from "../utils/notify";
 
 const LoginPage = () => {
   const [email, setEmail] = useState("");
@@ -20,6 +22,23 @@ const LoginPage = () => {
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
   const dispatch = useDispatch();
+
+  // First-run: no superadmin yet -> force the setup wizard.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const needs = await fetchNeedsSetup();
+      if (cancelled) return;
+      if (needs === true) {
+        navigate("/setup", { replace: true });
+      } else if (needs === null) {
+        toast.error("ارتباط با سرور برقرار نشد؛ وضعیت راه‌اندازی بررسی نشد.");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [navigate]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
