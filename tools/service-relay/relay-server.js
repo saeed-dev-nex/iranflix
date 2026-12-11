@@ -3,7 +3,8 @@
  * IRFLIX service relay — zero-dependency allowlist forwarding proxy.
  *
  * Deploy on a VPS outside the filtered network so the IRFLIX backend
- * can reach TMDB / Gemini / OpenSubtitles / Google through it.
+ * can reach TMDB / AI providers (Groq, Cloudflare, OpenRouter,
+ * Gemini) / OpenSubtitles / Google through it.
  * This is NOT an open proxy:
  *   - every request must carry `x-relay-token` matching RELAY_TOKEN
  *     (constant-time comparison),
@@ -34,6 +35,9 @@ const ALLOWED_HOSTS = new Set([
   'api.themoviedb.org',
   'image.tmdb.org',
   'generativelanguage.googleapis.com',
+  'api.groq.com',
+  'openrouter.ai',
+  'api.cloudflare.com',
   'api.opensubtitles.com',
   'dl.opensubtitles.org',
   'oauth2.googleapis.com',

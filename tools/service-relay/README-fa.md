@@ -1,11 +1,11 @@
 # رله سرویس IRFLIX (Service Relay)
 
-یک پروکسی فوروارد کوچک و بدون وابستگی که روی یک سرور خارج از شبکه فیلترشده اجرا می‌شود تا بک‌اند IRFLIX از طریق آن به TMDB، Gemini، OpenSubtitles و گوگل برسد.
+یک پروکسی فوروارد کوچک و بدون وابستگی که روی یک سرور خارج از شبکه فیلترشده اجرا می‌شود تا بک‌اند IRFLIX از طریق آن به TMDB، ارائه‌دهنده‌های هوش مصنوعی (Groq، Cloudflare، OpenRouter، Gemini)، OpenSubtitles و گوگل برسد.
 
 این رله **پروکسی باز نیست**:
 
 - هر درخواست باید هدر `x-relay-token` با مقدار درست داشته باشد.
-- فقط هاست‌های مشخص (TMDB، Gemini، OpenSubtitles، گوگل) مجازند.
+- فقط هاست‌های مشخص (TMDB، Groq، Cloudflare، OpenRouter، Gemini، OpenSubtitles، گوگل) مجازند.
 - فقط مقصدهای `https` قبول می‌شوند.
 
 ## نصب روی VPS خارجی

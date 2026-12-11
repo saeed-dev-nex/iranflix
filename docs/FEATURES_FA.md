@@ -82,7 +82,7 @@ IRFlix از سه برنامه تشکیل شده است:
 - **MongoDB:** ذخیرهٔ داده‌ها و وضعیت حساب‌ها
 - **TMDB:** دریافت فرادادهٔ کاتالوگ با کلید API
 - **Cloudinary:** نگهداری و ارائهٔ تصاویر/رسانه در مسیرهایی که از آن استفاده می‌کنند
-- **Gemini:** ترجمهٔ فارسی و کمک به تولید پیشنهاد یا توصیف سلیقه (کلید رایگان AI Studio؛ مدل پیش‌فرض Flash-Lite)
+- **هوش مصنوعی زنجیره‌ای:** ترجمهٔ فارسی و کمک به تولید پیشنهاد یا توصیف سلیقه با زنجیرهٔ failover چند ارائه‌دهندهٔ رایگان (Ollama محلی، Groq، Cloudflare، OpenRouter، Gemini)؛ راهنما: `docs/AI_FA.md`
 - **OpenSubtitles:** جست‌وجو یا دریافت زیرنویس با اطلاعات حساب/API لازم
 - **SMTP:** ارسال ایمیل‌های تأیید و اطلاع‌رسانی
 - **FFmpeg:** پردازش ویدیو و استخراج زیرنویس
@@ -132,8 +132,12 @@ cp client/.env.example client/.env.local
 | `SUPERADMIN_USERNAME` | اختیاری | نام کاربری مدیر اولیه |
 | `TMDB_API_KEY` | اختیاری | کلید TMDB برای داده‌های عنوان |
 | `CLOUDINARY_CLOUD_NAME`، `CLOUDINARY_API_KEY`، `CLOUDINARY_API_SECRET` | اختیاری | تنظیم بارگذاری Cloudinary |
-| `GEMINI_API_KEY` | اختیاری | فعال‌سازی قابلیت‌های هوش مصنوعی Gemini (کلید رایگان از aistudio.google.com/apikey) |
-| `GEMINI_MODEL` | اختیاری | مدل Gemini؛ پیش‌فرض `gemini-flash-lite-latest` |
+| `AI_PROVIDER_ORDER` | اختیاری | ترتیب زنجیرهٔ ارائه‌دهنده‌های هوش مصنوعی؛ پیش‌فرض `ollama,groq,cloudflare,openrouter,gemini` |
+| `OLLAMA_BASE_URL` و `OLLAMA_MODEL` | اختیاری | مدل محلی نامحدود Ollama؛ پیش‌فرض مدل `qwen3:8b` |
+| `GROQ_API_KEY` و `GROQ_MODEL` | اختیاری | ارائه‌دهندهٔ رایگان Groq (کلید از console.groq.com/keys) |
+| `CLOUDFLARE_ACCOUNT_ID`، `CLOUDFLARE_API_TOKEN` و `CLOUDFLARE_AI_MODEL` | اختیاری | ارائه‌دهندهٔ رایگان Cloudflare Workers AI |
+| `OPENROUTER_API_KEY` و `OPENROUTER_MODEL` | اختیاری | مدل‌های رایگان OpenRouter (کلید از openrouter.ai/keys) |
+| `GEMINI_API_KEY` و `GEMINI_MODEL` | اختیاری | ارائه‌دهندهٔ رایگان Gemini (کلید از aistudio.google.com/apikey)؛ پیش‌فرض مدل `gemini-flash-lite-latest` |
 | `OPENSUBTITLES_API_KEY` | اختیاری | دسترسی API زیرنویس |
 | `OPENSUBTITLES_USER_AGENT` | اختیاری | شناسهٔ کلاینت OpenSubtitles |
 | `SMTP_HOST`، `SMTP_PORT`، `SMTP_EMAIL`، `SMTP_PASSWORD` | اختیاری | تنظیم سرویس ارسال ایمیل |
