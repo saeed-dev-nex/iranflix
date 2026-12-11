@@ -16,7 +16,7 @@ export default function LibraryPage() {
   const [isPublic, setIsPublic] = useState(false);
   const [error, setError] = useState('');
   const router = useRouter();
-  const { data: session } = useSession();
+  const { data: session, status } = useSession();
 
   const loadPlaylists = async () => {
     if (!session) return;
@@ -33,12 +33,14 @@ export default function LibraryPage() {
   };
 
   useEffect(() => {
-    if (session) {
+    if (status === 'authenticated' && session) {
       loadPlaylists();
-    } else if (!session && !loading && typeof session !== 'undefined') {
-      // if not logged in
+    } else if (status === 'unauthenticated') {
+      // H7: guests must not sit on an infinite loading screen.
+      setLoading(false);
     }
-  }, [session]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, status]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -73,14 +75,20 @@ export default function LibraryPage() {
     }
   };
 
-  if (loading && !session)
+  if (status === 'loading' || (loading && session))
     return (
       <div className='text-white text-center py-20'>در حال بارگذاری...</div>
     );
-  if (!session)
+  if (status === 'unauthenticated' || !session)
     return (
       <div className='text-white text-center py-20'>
-        لطفا ابتدا وارد حساب کاربری خود شوید.
+        <p className='mb-6'>برای مشاهده کتابخانه ابتدا وارد حساب کاربری خود شوید.</p>
+        <button
+          onClick={() => router.push('/login?callbackUrl=/library')}
+          className='bg-[var(--primary)] hover:bg-red-700 text-white px-6 py-3 rounded font-bold transition'
+        >
+          ورود به حساب کاربری
+        </button>
       </div>
     );
 

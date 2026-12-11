@@ -29,7 +29,7 @@ export default function Sidebar({
     const fetchAds = async () => {
       try {
         const baseURL =
-          process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+          '/api';
         // Assuming ads with type 'sidebar' or generic active ads
         const res = await axios.get(`${baseURL}/ads?active=true`);
         if (res.data.success) {

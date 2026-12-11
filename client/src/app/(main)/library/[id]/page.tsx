@@ -12,15 +12,18 @@ import Image from 'next/image';
 export default function PlaylistDetailsPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { data: session } = useSession();
+  const { data: session, status } = useSession();
   const [playlist, setPlaylist] = useState<Playlist | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (session && id) {
+    if (status === 'unauthenticated') {
+      setLoading(false);
+    } else if (session && id) {
       loadPlaylist(id);
     }
-  }, [session, id]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, status, id]);
 
   const loadPlaylist = async (playlistId: string) => {
     try {
@@ -53,9 +56,23 @@ export default function PlaylistDetailsPage() {
     }
   };
 
-  if (loading) {
+  if (status === 'loading' || loading) {
     return (
       <div className='text-white text-center py-20'>در حال بارگذاری...</div>
+    );
+  }
+
+  if (status === 'unauthenticated' || !session) {
+    return (
+      <div className='text-white text-center py-20'>
+        <p className='mb-6'>برای مشاهده کتابخانه ابتدا وارد حساب کاربری خود شوید.</p>
+        <button
+          onClick={() => router.push('/login?callbackUrl=/library')}
+          className='bg-[var(--primary)] hover:bg-red-700 text-white px-6 py-3 rounded font-bold transition'
+        >
+          ورود به حساب کاربری
+        </button>
+      </div>
     );
   }
 

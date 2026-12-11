@@ -7,11 +7,21 @@ const catchAsync = (fn) => {
   };
 };
 
+// Cookie lifetime mirrors JWT_EXPIRE so cookie and token expire together.
+const jwtExpiryMs = () => {
+  const v = process.env.JWT_EXPIRE || '7d';
+  const m = String(v).match(/^(\d+)([smhd])$/);
+  if (!m) return 7 * 24 * 60 * 60 * 1000;
+  const mult = { s: 1000, m: 60000, h: 3600000, d: 86400000 }[m[2]];
+  return Number(m[1]) * mult;
+};
+
 // Helper to send token in cookie
 const sendTokenResponse = (user, token, res) => {
   const options = {
-    expires: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), // 30 days
+    expires: new Date(Date.now() + jwtExpiryMs()),
     httpOnly: true,
+    sameSite: 'lax',
     secure: process.env.NODE_ENV === 'production',
   };
 
@@ -67,6 +77,7 @@ export const register = catchAsync(async (req, res, next) => {
   res.status(200).json({
     success: true,
     message: result.message,
+    emailDelivered: result.emailDelivered,
   });
 });
 

@@ -11,6 +11,7 @@ import { useNavigate } from "react-router-dom";
 import { useDispatch } from "react-redux";
 import axios from "../config/axios";
 import { loginSuccess } from "../store/slices/authSlice";
+import { clearAuthStorage, isAdminRole } from "../utils/auth";
 
 const LoginPage = () => {
   const [email, setEmail] = useState("");
@@ -22,14 +23,37 @@ const LoginPage = () => {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    // M10: basic client-side validation before hitting the API.
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError("ایمیل معتبر وارد کنید.");
+      return;
+    }
+    if (!password) {
+      setError("رمز عبور را وارد کنید.");
+      return;
+    }
     setLoading(true);
     setError("");
     try {
-      const res = await axios.post("/auth/login", { email, password });
-      dispatch(loginSuccess({ token: res.data.token, user: res.data.data }));
+      const res = await axios.post("/auth/login", {
+        email: email.trim(),
+        password,
+      });
+      const user = res.data.data;
+      // H1: the shared login endpoint accepts regular users too; only
+      // admin roles may enter the panel. Reject and drop the token.
+      if (!res.data.token || !isAdminRole(user?.role)) {
+        clearAuthStorage();
+        setError("این حساب دسترسی مدیریتی ندارد و اجازه ورود به پنل را ندارد.");
+        return;
+      }
+      dispatch(loginSuccess({ token: res.data.token, user }));
       navigate("/");
     } catch (err: any) {
-      setError(err.response?.data?.message || "Login failed");
+      setError(
+        err.response?.data?.message ||
+          "ورود ناموفق بود. ایمیل و رمز عبور را بررسی کنید."
+      );
     } finally {
       setLoading(false);
     }
@@ -75,6 +99,9 @@ const LoginPage = () => {
           <TextField
             fullWidth
             label="ایمیل"
+            type="email"
+            autoComplete="email"
+            required
             margin="normal"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -85,6 +112,8 @@ const LoginPage = () => {
             fullWidth
             label="رمز عبور"
             type="password"
+            autoComplete="current-password"
+            required
             margin="normal"
             value={password}
             onChange={(e) => setPassword(e.target.value)}

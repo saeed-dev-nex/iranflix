@@ -15,6 +15,11 @@ export default function LoginPage() {
   const params = useSearchParams();
 
   useEffect(() => {
+    if (params.get('error') === 'GoogleAuthFailed') {
+      setError(
+        'ورود با گوگل ناموفق بود. لطفا دوباره تلاش کنید یا با ایمیل وارد شوید.'
+      );
+    }
     const ref = params.get('ref');
     if (ref) {
       document.cookie = `referral_code=${ref}; path=/; max-age=86400`; // 1 day

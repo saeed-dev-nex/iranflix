@@ -15,28 +15,21 @@ export default function GlobalProvider({
   const { data: session, status } = useSession();
 
   useEffect(() => {
-    // @ts-ignore
     if (session?.error === 'TokenExpired') {
       signOut({ callbackUrl: '/login' });
     }
+    // H8: backend Google exchange failed — end the half-authenticated
+    // session and surface the error on the login page.
+    if (session?.error === 'GoogleAuthFailed') {
+      signOut({ callbackUrl: '/login?error=GoogleAuthFailed' });
+    }
   }, [session]);
 
-  if (status === 'loading') {
-    return (
-      <div className='fixed inset-0 z-[9999] flex items-center justify-center bg-black'>
-        <div className='flex flex-col items-center gap-4'>
-          <div className='relative w-16 h-16'>
-            <div className='absolute inset-0 border-4 border-[var(--primary)] rounded-full border-t-transparent animate-spin' />
-            <div
-              className='absolute inset-2 border-4 border-white rounded-full border-b-transparent animate-spin'
-              style={{ animationDuration: '1.5s' }}
-            />
-          </div>
-          <p className='text-white font-medium'>لطفا صبر کنید...</p>
-        </div>
-      </div>
-    );
-  }
+  // H6 (partial): never block the whole app (incl. public/SSR pages)
+  // behind a session-loading spinner. Children render immediately;
+  // session-dependent UI resolves on its own. `status` is intentionally
+  // not used to gate rendering.
+  void status;
 
   return (
     <FavoriteProvider>

@@ -11,7 +11,8 @@ import { canAccessContent } from '@/lib/checkAccess';
 import AccessDeniedMessage from '@/components/shared/AccessDeniedMessage';
 import { getMySubscription } from '@/lib/api';
 
-export const revalidate = 60;
+// Personalized response (plan-filtered stream links) — never ISR-cache it.
+export const dynamic = 'force-dynamic';
 
 export default async function SeriesDetailsPage({
   params,
@@ -21,7 +22,7 @@ export default async function SeriesDetailsPage({
   const { id } = await params;
   const session = await getServerSession(authOptions);
 
-  const seriesResponse = await getSeriesBySlug(id);
+  const seriesResponse = await getSeriesBySlug(id, session?.user?.accessToken);
   const series = seriesResponse?.data;
 
   // Access Control Logic

@@ -28,7 +28,7 @@ function BlogPageContent() {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const baseURL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+        const baseURL = '/api';
         setLoading(true);
 
         // Fetch Categories (Dynamic)

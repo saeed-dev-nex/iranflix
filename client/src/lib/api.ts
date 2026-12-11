@@ -1,4 +1,5 @@
 import api from './axios';
+import { MOCK_PAYMENT_ENABLED } from './apiBase';
 import {
   ApiResponse,
   Movie,
@@ -53,19 +54,29 @@ export const getNewSeries = async () => {
   return data;
 };
 
-export const getMovieBySlug = async (slug: string) => {
+export const getMovieBySlug = async (slug: string, token?: string) => {
   if (!slug || slug === 'undefined') {
     return { success: false, data: null };
   }
-  const { data } = await api.get<ApiResponse<Movie>>(`/movies/${slug}`);
+  // Backend only includes stream_links for authenticated, plan-allowed
+  // requests — forward the session token when we have one.
+  const headers: Record<string, string> = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const { data } = await api.get<ApiResponse<Movie>>(`/movies/${slug}`, {
+    headers,
+  });
   return data;
 };
 
-export const getSeriesBySlug = async (slug: string) => {
+export const getSeriesBySlug = async (slug: string, token?: string) => {
   if (!slug || slug === 'undefined') {
     return { success: false, data: null };
   }
-  const { data } = await api.get<ApiResponse<Movie>>(`/series/${slug}`);
+  const headers: Record<string, string> = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const { data } = await api.get<ApiResponse<Movie>>(`/series/${slug}`, {
+    headers,
+  });
   return data;
 };
 
@@ -240,6 +251,10 @@ export const mockPayment = async (
   paymentData: { planId: string; simulateFailure?: boolean; duration?: number },
   token?: string
 ) => {
+  // C2: mock checkout is dev-only and opt-in; never call it otherwise.
+  if (!MOCK_PAYMENT_ENABLED) {
+    throw new Error('درگاه پرداخت هنوز فعال نشده است.');
+  }
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = `Bearer ${token}`;
 

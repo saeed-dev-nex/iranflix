@@ -2,6 +2,7 @@ import express from "express";
 import * as episodeController from "./episode.controller.js";
 import {
   protect,
+  optionalProtect,
   restrictTo,
 } from "../../common/middlewares/authMiddleware.js";
 
@@ -9,7 +10,7 @@ const router = express.Router({ mergeParams: true }); // Merge params to access 
 
 router
   .route("/")
-  .get(episodeController.getSeriesEpisodes)
+  .get(optionalProtect, episodeController.getSeriesEpisodes)
   .post(
     protect,
     restrictTo("admin", "superadmin"),
@@ -18,7 +19,7 @@ router
 
 router
   .route("/:id")
-  .get(episodeController.getEpisode)
+  .get(optionalProtect, episodeController.getEpisode)
   .put(
     protect,
     restrictTo("admin", "superadmin"),

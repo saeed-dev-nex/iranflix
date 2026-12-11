@@ -6,7 +6,7 @@ import aiService from '../../common/services/ai.service.js';
 // Import Normalized Models
 import Person from './models/person.model.js';
 import Genre from '../genres/genre.model.js';
-import Company from './models/company.model.js';
+import Company from './models/Company.model.js';
 
 // series models
 import TVSeries from './models/tvSeries.model.js';

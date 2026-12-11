@@ -25,7 +25,7 @@ class PersonService {
 
     try {
       const io = getIO();
-      io.emit('translation_start', { total });
+      io.to('admins').emit('translation_start', { total });
     } catch (e) {
       console.warn('Socket not initialized, skipping emit');
     }
@@ -85,7 +85,7 @@ class PersonService {
         // Emit progress every item or every few items to reduce traffic
         try {
           const io = getIO();
-          io.emit('translation_progress', { current: currentProgress, total });
+          io.to('admins').emit('translation_progress', { current: currentProgress, total });
         } catch (e) {
           /* ignore */
         }
@@ -104,7 +104,7 @@ class PersonService {
 
     try {
       const io = getIO();
-      io.emit('translation_complete', {
+      io.to('admins').emit('translation_complete', {
         total,
         processed: processedCount,
         errors: errorCount,

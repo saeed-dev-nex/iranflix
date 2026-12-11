@@ -5,17 +5,27 @@ import bcrypt from 'bcryptjs';
 import sendEmail from '../../common/services/email.service.js';
 import { getOtpTemplate } from '../../common/utils/emailTemplates.js';
 import crypto from 'crypto';
+import { pagination } from '../../common/utils/security.js';
+import { issueOtp, verifyOtpCode } from '../../common/utils/otp.js';
 
 // @desc    Get all users (Admin)
 // @route   GET /api/users
 // @access  Admin
 export const getAllUsers = async (req, res, next) => {
   try {
-    const users = await User.find({ role: 'user' }).select('-password');
+    const { page, limit, skip } = pagination(req.query);
+    const total = await User.countDocuments({ role: 'user' });
+    const users = await User.find({ role: 'user' })
+      .sort('-createdAt')
+      .skip(skip)
+      .limit(limit);
 
     res.status(200).json({
       success: true,
       count: users.length,
+      total,
+      page,
+      totalPages: Math.ceil(total / limit),
       data: users,
     });
   } catch (error) {
@@ -28,7 +38,7 @@ export const getAllUsers = async (req, res, next) => {
 // @access  SuperAdmin
 export const getAllAdmins = async (req, res, next) => {
   try {
-    const admins = await User.find({
+    const filter = {
       role: {
         $in: [
           'admin',
@@ -39,13 +49,21 @@ export const getAllAdmins = async (req, res, next) => {
           'comment_admin',
         ],
       },
-    })
-      .select('-password')
+    };
+    const { page, limit, skip } = pagination(req.query);
+    const total = await User.countDocuments(filter);
+    const admins = await User.find(filter)
+      .sort('-createdAt')
+      .skip(skip)
+      .limit(limit)
       .lean();
 
     res.status(200).json({
       success: true,
       count: admins.length,
+      total,
+      page,
+      totalPages: Math.ceil(total / limit),
       data: admins,
     });
   } catch (error) {
@@ -58,17 +76,32 @@ export const getAllAdmins = async (req, res, next) => {
 // @access  Admin
 export const updateUserStatus = async (req, res, next) => {
   try {
-    const { isActive } = req.body;
+    // Accept { status } and legacy { isActive: boolean } from older panels.
+    let { status } = req.body;
+    if (!status && typeof req.body.isActive === 'boolean') {
+      status = req.body.isActive ? 'active' : 'banned';
+    }
+    if (!['active', 'pending', 'banned'].includes(status)) {
+      return next(new AppError('وضعیت نامعتبر است', 400));
+    }
 
-    const user = await User.findByIdAndUpdate(
-      req.params.id,
-      { isActive },
-      { new: true, runValidators: true }
-    );
-
-    if (!user) {
+    const target = await User.findById(req.params.id);
+    if (!target) {
       return next(new AppError('کاربر یافت نشد', 404));
     }
+    if (target.role === 'superadmin' && req.user.role !== 'superadmin') {
+      return next(new AppError('شما اجازه انجام این عملیات را ندارید', 403));
+    }
+
+    const updates = { status };
+    if (status === 'banned') {
+      // Revoke outstanding sessions immediately.
+      updates.$inc = { tokenVersion: 1 };
+    }
+    const user = await User.findByIdAndUpdate(req.params.id, updates, {
+      new: true,
+      runValidators: true,
+    });
 
     res.status(200).json({
       success: true,
@@ -87,8 +120,19 @@ export const updateAdmin = async (req, res, next) => {
     const { status, permissions } = req.body;
     const updates = {};
 
-    if (status) updates.status = status;
-    if (permissions) updates.permissions = permissions;
+    if (status) {
+      if (!['active', 'pending', 'banned'].includes(status)) {
+        return next(new AppError('وضعیت نامعتبر است', 400));
+      }
+      updates.status = status;
+      if (status === 'banned') updates.$inc = { tokenVersion: 1 };
+    }
+    if (permissions) {
+      if (!Array.isArray(permissions)) {
+        return next(new AppError('مجوزها نامعتبر است', 400));
+      }
+      updates.permissions = permissions.filter((x) => typeof x === 'string');
+    }
 
     const user = await User.findByIdAndUpdate(req.params.id, updates, {
       new: true,
@@ -215,14 +259,21 @@ export const getUserHistory = async (req, res, next) => {
 // @access  Private
 export const updateProfile = async (req, res, next) => {
   try {
+    // Strict allowlist (audit C2): subscription, role, status,
+    // referralStats, permissions etc. are never user-writable.
     const { firstName, lastName, phoneNumber, avatar } = req.body;
     const updates = {};
 
-    if (firstName) updates.firstName = firstName;
-    if (lastName) updates.lastName = lastName;
-    if (phoneNumber) updates.phoneNumber = phoneNumber;
-    if (avatar) updates.avatar = avatar;
-    if (req.body.subscription) updates.subscription = req.body.subscription;
+    for (const [key, value] of Object.entries({
+      firstName,
+      lastName,
+      phoneNumber,
+    })) {
+      if (typeof value === 'string') updates[key] = value.slice(0, 100);
+    }
+    if (typeof avatar === 'string' && /^https?:\/\//.test(avatar)) {
+      updates.avatar = avatar.slice(0, 500);
+    }
 
     const user = await User.findByIdAndUpdate(req.user.id, updates, {
       new: true,
@@ -243,7 +294,7 @@ export const updateProfile = async (req, res, next) => {
 // @access  Private
 export const getProfile = async (req, res, next) => {
   try {
-    const user = await User.findById(req.user.id).select('-password');
+    const user = await User.findById(req.user.id);
 
     if (!user) {
       return next(new AppError('کاربر یافت نشد', 404));
@@ -315,34 +366,26 @@ export const requestPasswordChange = async (req, res, next) => {
       return next(new AppError('کاربر یافت نشد', 404));
     }
 
-    // Generate 6-digit OTP
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const fullUser = await User.findById(req.user.id).select('+otpCodes');
+    const code = issueOtp(fullUser, 'passwordChange');
+    await fullUser.save({ validateBeforeSave: false });
 
-    // Save OTP to user (hashed ideally, but plain for simplicity here as it's short lived)
-    // For better security, hash it. Let's keep it simple for now or use crypto.
-    user.otp = otp;
-    user.otpExpires = Date.now() + 10 * 60 * 1000; // 10 minutes
-    await user.save({ validateBeforeSave: false });
-
-    // Send Email
-    const message = getOtpTemplate(otp);
-    try {
-      await sendEmail({
-        email: user.email,
-        subject: 'کد تایید تغییر رمز عبور',
-        message,
-      });
-
-      res.status(200).json({
-        success: true,
-        message: 'کد تایید به ایمیل ارسال شد',
-      });
-    } catch (err) {
-      user.otp = undefined;
-      user.otpExpires = undefined;
-      await user.save({ validateBeforeSave: false });
-      return next(new AppError('ارسال ایمیل ناموفق بود', 500));
+    if (code) {
+      try {
+        await sendEmail({
+          email: user.email,
+          subject: 'کد تایید تغییر رمز عبور',
+          message: getOtpTemplate(code),
+        });
+      } catch (err) {
+        return next(new AppError('ارسال ایمیل ناموفق بود', 500));
+      }
     }
+    // Same response during cooldown (previous code still valid).
+    res.status(200).json({
+      success: true,
+      message: 'کد تایید به ایمیل ارسال شد',
+    });
   } catch (error) {
     next(error);
   }
@@ -359,20 +402,28 @@ export const changePassword = async (req, res, next) => {
       return next(new AppError('رمز عبور و تایید آن مطابقت ندارند', 400));
     }
 
+    if (typeof newPassword !== 'string' || newPassword.length < 8) {
+      return next(new AppError('رمز عبور باید حداقل ۸ کاراکتر باشد', 400));
+    }
+
     const user = await User.findById(req.user.id).select(
-      '+password +otp +otpExpires +passwordHistory'
+      '+password +otpCodes +passwordHistory +tokenVersion'
     );
 
     if (!user) {
       return next(new AppError('کاربر یافت نشد', 404));
     }
-
-    if (!user.otp || !user.otpExpires || user.otp !== otp) {
-      return next(new AppError('کد تایید نامعتبر است', 400));
+    if (!user.password) {
+      return next(
+        new AppError('شما رمز عبوری ندارید (ورود با گوگل).', 400)
+      );
     }
 
-    if (user.otpExpires < Date.now()) {
-      return next(new AppError('کد تایید منقضی شده است', 400));
+    try {
+      verifyOtpCode(user, 'passwordChange', otp);
+    } catch (err) {
+      await user.save({ validateBeforeSave: false });
+      return next(err);
     }
 
     // Check password history
@@ -407,10 +458,10 @@ export const changePassword = async (req, res, next) => {
       user.passwordHistory.shift(); // Remove oldest
     }
 
-    // Set new password (will be hashed by pre-save hook)
+    // Set new password (will be hashed by pre-save hook) and revoke
+    // all outstanding sessions, including the current one.
     user.password = newPassword;
-    user.otp = undefined;
-    user.otpExpires = undefined;
+    user.tokenVersion = (user.tokenVersion ?? 0) + 1;
 
     await user.save();
 
@@ -434,7 +485,13 @@ export const updateMyPassword = async (req, res, next) => {
       return next(new AppError('رمز عبور و تایید آن مطابقت ندارند', 400));
     }
 
-    const user = await User.findById(req.user.id).select('+password');
+    if (typeof newPassword !== 'string' || newPassword.length < 8) {
+      return next(new AppError('رمز عبور باید حداقل ۸ کاراکتر باشد', 400));
+    }
+
+    const user = await User.findById(req.user.id).select(
+      '+password +tokenVersion'
+    );
 
     if (!user) {
       return next(new AppError('کاربر یافت نشد', 404));
@@ -460,6 +517,7 @@ export const updateMyPassword = async (req, res, next) => {
     }
 
     user.password = newPassword;
+    user.tokenVersion = (user.tokenVersion ?? 0) + 1; // revoke old sessions
     await user.save();
 
     res.status(200).json({

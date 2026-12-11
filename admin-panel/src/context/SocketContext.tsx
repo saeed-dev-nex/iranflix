@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { io, Socket } from "socket.io-client";
 import { useAppSelector } from "../store/hooks";
+import { SOCKET_URL } from "../config/axios";
+import { isTokenExpired } from "../utils/auth";
 import { Snackbar, Alert } from "@mui/material";
 
 interface SocketContextType {
@@ -48,18 +50,15 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({
   };
 
   useEffect(() => {
-    if (user && token) {
-      const newSocket = io("http://localhost:5000", {
-        // Replace with env var in production
-        query: { userId: user._id },
+    if (user && token && !isTokenExpired(token)) {
+      // H3/H4: server authenticates the handshake token and derives the
+      // private room from it; the client no longer claims a userId or
+      // emits join. URL comes from VITE_SOCKET_URL / API origin.
+      const newSocket = io(SOCKET_URL, {
+        auth: { token },
       });
 
       setSocket(newSocket);
-
-      newSocket.on("connect", () => {
-        console.log("Socket connected");
-        newSocket.emit("join", user._id);
-      });
 
       newSocket.on("online_users", (users: string[]) => {
         setOnlineUsers(users);

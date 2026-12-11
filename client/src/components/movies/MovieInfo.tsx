@@ -105,7 +105,7 @@ export default function MovieInfo({ movie }: MovieInfoProps) {
     // Check if stream links exist in database
     const streamLinks = movie.stream_links || [];
     if (streamLinks.length === 0) {
-      toast.error('لینک پخش آنلاین برای این محتوا موجود نیست.');
+      toast.error('لینک پخشی برای پلن شما در دسترس نیست. اشتراک خود را ارتقا دهید.');
       return;
     }
 

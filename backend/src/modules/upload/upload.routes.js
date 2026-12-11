@@ -8,7 +8,24 @@ import {
 
 const router = express.Router();
 
-const upload = multer({ dest: 'tmp/' });
+const IMAGE_TYPES = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+};
+const upload = multer({
+  dest: 'tmp/',
+  limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+  fileFilter: (req, file, cb) => {
+    const ext = ('.' + (file.originalname.split('.').pop() || '')).toLowerCase();
+    if (IMAGE_TYPES[ext] && IMAGE_TYPES[ext] === file.mimetype) {
+      return cb(null, true);
+    }
+    return cb(new Error('Only JPG, PNG, WebP or GIF images are allowed'));
+  },
+});
 
 router.post(
   '/',

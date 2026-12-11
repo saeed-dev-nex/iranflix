@@ -8,7 +8,19 @@ export const createRequest = async (req, res, next) => {
   try {
     req.body.user = req.user.id;
 
-    const request = await Request.create(req.body);
+    // Allowlist: status/adminResponse are admin-only fields.
+    const { title, imdbLink, type } = req.body;
+    if (typeof title !== "string" || !title.trim()) {
+      return next(new AppError("عنوان الزامی است", 400));
+    }
+    const request = await Request.create({
+      user: req.user.id,
+      title: title.slice(0, 300),
+      imdbLink:
+        typeof imdbLink === "string" ? imdbLink.slice(0, 500) : undefined,
+      type: ["Movie", "Series"].includes(type) ? type : "Movie",
+      status: "Pending",
+    });
 
     res.status(201).json({
       success: true,

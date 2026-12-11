@@ -1,4 +1,5 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
+import { clearAuthStorage, isAdminRole, isTokenExpired } from '../../utils/auth';
 
 export interface User {
   _id: string;
@@ -33,10 +34,20 @@ const getUser = () => {
   }
 };
 
+// Expired token or non-admin role counts as logged out on load (H1/M9):
+// previously any stored token string opened the panel.
+const storedToken = getToken();
+const storedUser = getUser();
+const sessionValid =
+  !!storedToken && !isTokenExpired(storedToken) && isAdminRole(storedUser?.role);
+if (!sessionValid && (storedToken || storedUser)) {
+  clearAuthStorage();
+}
+
 const initialState: AuthState = {
-  token: getToken(),
-  user: getUser(),
-  isAuthenticated: !!getToken(),
+  token: sessionValid ? storedToken : null,
+  user: sessionValid ? storedUser : null,
+  isAuthenticated: sessionValid,
 };
 
 const authSlice = createSlice({
@@ -61,8 +72,7 @@ const authSlice = createSlice({
       state.token = null;
       state.user = null;
       state.isAuthenticated = false;
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
+      clearAuthStorage();
     },
   },
 });

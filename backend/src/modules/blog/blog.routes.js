@@ -21,14 +21,14 @@ router
   .get(optionalProtect, getAllPosts)
   .post(protect, restrictTo('admin', 'superadmin', 'blog_admin'), createPost);
 
-router.route('/categories').get(getBlogCategories);
+router.route('/categories').get(optionalProtect, getBlogCategories);
 
 router
   .route('/:id')
-  .get(getPostById)
+  .get(optionalProtect, getPostById)
   .put(protect, restrictTo('admin', 'superadmin', 'blog_admin'), updatePost)
   .delete(protect, restrictTo('admin', 'superadmin', 'blog_admin'), deletePost);
 
-router.route('/:slug').get(getPostBySlug);
+router.route('/:slug').get(optionalProtect, getPostBySlug);
 
 export default router;

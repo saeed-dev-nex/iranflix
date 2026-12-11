@@ -35,8 +35,8 @@ const seasonSummarySchema = new mongoose.Schema(
 const tvSeriesSchema = new mongoose.Schema(
   {
     // --- Identifiers ---
-    tmdb_id: { type: Number, unique: true, sparse: true, index: true },
-    slug: { type: String, unique: true, index: true },
+    tmdb_id: { type: Number, unique: true, sparse: true },
+    slug: { type: String, unique: true },
 
     // --- Info (Hybrid Fa/En) ---
     name: { type: String, required: true, index: true }, // Title in Persian if avail
@@ -63,7 +63,7 @@ const tvSeriesSchema = new mongoose.Schema(
     // --- Media ---
     poster_path: String,
     backdrop_path: String,
-    video_source: String, // Trailer URL (YouTube)
+    video_source: { type: String, select: false }, // Trailer URL; hidden from public payloads (C4)
 
     // --- Nested Info ---
     seasons: [seasonSummarySchema], // آرایه خلاصه فصل‌ها

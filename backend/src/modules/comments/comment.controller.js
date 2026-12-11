@@ -4,14 +4,14 @@ import Movie from "../movies/models/movie.model.js";
 import Episode from "../movies/models/episode.model.js";
 import Blog from "../blog/blog.model.js";
 import AppError from "../../common/utils/AppError.js";
+import TVSeries from "../movies/models/tvSeries.model.js";
+import { pagination, stripHtml } from "../../common/utils/security.js";
 
 // @desc    Add a comment
 // @route   POST /api/comments
 // @access  Private
 export const addComment = async (req, res, next) => {
   try {
-    req.body.user = req.user.id;
-
     // Validate target
     const { targetModel, targetId } = req.body;
     let target;
@@ -19,9 +19,6 @@ export const addComment = async (req, res, next) => {
     if (targetModel === "Movie") {
       target = await Movie.findById(targetId);
     } else if (targetModel === "TVSeries") {
-      // Import dynamically to avoid circular dependency if any, or just import at top
-      const TVSeries = (await import("../movies/models/tvSeries.model.js"))
-        .default;
       target = await TVSeries.findById(targetId);
     } else if (targetModel === "Episode") {
       target = await Episode.findById(targetId);
@@ -35,7 +32,25 @@ export const addComment = async (req, res, next) => {
       return next(new AppError(`${targetModel} not found`, 404));
     }
 
-    const comment = await Comment.create(req.body);
+    // Strict allowlist (audit H5): status, adminReply, likes, dislikes,
+    // user are server-controlled and never accepted from the client.
+    const { content, replyTo, rating, isSpoiler } = req.body;
+    if (typeof content !== "string" || !content.trim()) {
+      return next(new AppError("متن نظر الزامی است", 400));
+    }
+    const data = {
+      user: req.user.id,
+      content: stripHtml(content).slice(0, 5000),
+      targetModel,
+      targetId,
+      status: "pending",
+      isSpoiler: isSpoiler === true,
+    };
+    if (replyTo) data.replyTo = replyTo;
+    if (typeof rating === "number" && rating >= 1 && rating <= 5) {
+      data.rating = rating;
+    }
+    const comment = await Comment.create(data);
 
     res.status(201).json({
       success: true,
@@ -112,57 +127,71 @@ export const getComments = async (req, res, next) => {
 // @access  Admin
 export const getAllCommentsAdmin = async (req, res, next) => {
   try {
-    console.log("getAllCommentsAdmin: Request received");
-    console.log("getAllCommentsAdmin: User role:", req.user?.role);
-    console.log(
-      "getAllCommentsAdmin: User permissions:",
-      req.user?.permissions
-    );
-
-    // Check Permissions
     if (
       req.user.role !== "superadmin" &&
-      (!req.user.permissions ||
-        !req.user.permissions.includes("manage_comments"))
+      !(req.user.permissions || []).includes("manage_comments")
     ) {
-      console.log("getAllCommentsAdmin: Permission denied");
-      return next(
-        new AppError("You do not have permission to view all comments", 403)
-      );
+      return next(new AppError("شما اجازه مشاهده همه نظرات را ندارید", 403));
     }
 
-    console.log("getAllCommentsAdmin: Fetching comments...");
-    const comments = await Comment.find()
-      .populate("user", "username avatar")
-      .populate({
-        path: "replyTo",
-        select: "user content",
-        populate: {
-          path: "user",
-          select: "username avatar",
-        },
-      })
-      .populate({
-        path: "targetId",
-        select: "title name poster_path image",
-      })
-      .sort("-createdAt");
+    const { status, targetModel } = req.query;
+    const filter = {};
+    if (["pending", "approved", "rejected"].includes(status)) {
+      filter.status = status;
+    }
+    if (["Movie", "TVSeries", "Episode", "Blog"].includes(targetModel)) {
+      filter.targetModel = targetModel;
+    }
 
-    console.log(`getAllCommentsAdmin: Found ${comments.length} comments`);
+    const { page, limit, skip } = pagination(req.query);
+    const total = await Comment.countDocuments(filter);
+    const comments = await Comment.find(filter)
+      .populate("user", "username avatar email")
+      .sort("-createdAt")
+      .skip(skip)
+      .limit(limit)
+      .lean();
+
+    const enrichedComments = await Promise.all(
+      comments.map(async (comment) => {
+        let targetTitle = "نامشخص";
+        try {
+          if (comment.targetModel === "Movie") {
+            const movie = await Movie.findById(comment.targetId).select("title");
+            if (movie) targetTitle = movie.title;
+          } else if (comment.targetModel === "TVSeries") {
+            const series = await TVSeries.findById(comment.targetId).select("name");
+            if (series) targetTitle = series.name;
+          } else if (comment.targetModel === "Episode") {
+            const ep = await Episode.findById(comment.targetId).select(
+              "name episode_number season_number"
+            );
+            if (ep)
+              targetTitle = `S${ep.season_number}E${ep.episode_number} - ${ep.name || ""}`;
+          } else if (comment.targetModel === "Blog") {
+            const post = await Blog.findById(comment.targetId).select("title");
+            if (post) targetTitle = post.title;
+          }
+        } catch (e) {
+          // Title enrichment is best-effort.
+        }
+        return { ...comment, targetTitle };
+      })
+    );
 
     res.status(200).json({
       success: true,
-      count: comments.length,
-      data: comments,
+      count: enrichedComments.length,
+      total,
+      page,
+      totalPages: Math.ceil(total / limit),
+      data: enrichedComments,
     });
   } catch (error) {
-    console.error("Error in getAllCommentsAdmin:", error);
     next(error);
   }
 };
-// @desc    Update comment status
-// @route   PUT /api/comments/:id/status
-// @access  Admin
+
 export const updateStatus = async (req, res, next) => {
   try {
     // Check Permissions

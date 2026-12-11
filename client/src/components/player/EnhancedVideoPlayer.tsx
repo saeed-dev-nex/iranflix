@@ -118,26 +118,20 @@ const isMkvUrl = (url: string): boolean => {
   return urlLower.includes('.mkv') || urlLower.endsWith('.mkv');
 };
 
-// Get the API base URL
-const getApiBaseUrl = (): string => {
-  // Use environment variable or default to localhost
-  return process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
-};
-
-// Generate proxy URL for external video files (especially MKV)
-const getProxyUrl = (videoUrl: string, token?: string): string => {
-  // Encode the URL to base64 for safe transmission
-  const encodedUrl = btoa(videoUrl);
-  let proxyUrl = `${getApiBaseUrl()}/stream/proxy?url=${encodeURIComponent(
-    encodedUrl
-  )}`;
-
-  // Add token if available for authentication
-  if (token) {
-    proxyUrl += `&token=${encodeURIComponent(token)}`;
-  }
-
-  return proxyUrl;
+// Generate a same-origin proxy URL for external video files (especially
+// MKV). H2: the backend token is NOT put in the URL; the
+// /api/stream-proxy route handler attaches it server-side from the
+// NextAuth session cookie. Encoding is UTF-8-safe base64 (plain btoa
+// throws on non-Latin1 characters in stream URLs).
+const getProxyUrl = (videoUrl: string): string => {
+  const bytes = new TextEncoder().encode(videoUrl);
+  let binary = '';
+  bytes.forEach((b) => {
+    binary += String.fromCharCode(b);
+  });
+  // Standard base64, same wire format the backend proxy already expects.
+  const encodedUrl = btoa(binary);
+  return `/api/stream-proxy?url=${encodeURIComponent(encodedUrl)}`;
 };
 
 // Get mime type for video URL
@@ -251,7 +245,6 @@ const EnhancedVideoPlayer: React.FC<VideoPlayerProps> = ({
 
     // Wait for auth token before initializing (required for proxy)
     if (!authToken) {
-      console.log('Waiting for auth token...');
       return;
     }
 
@@ -279,16 +272,9 @@ const EnhancedVideoPlayer: React.FC<VideoPlayerProps> = ({
     const isExternalUrl =
       currentSrc.startsWith('http://') || currentSrc.startsWith('https://');
     const videoSourceUrl = isExternalUrl
-      ? getProxyUrl(currentSrc, authToken)
+      ? getProxyUrl(currentSrc)
       : currentSrc;
 
-    console.log('Video Player Debug:', {
-      originalUrl: currentSrc,
-      isExternalUrl,
-      proxyUrl: videoSourceUrl,
-      hasToken: !!authToken,
-      tokenLength: authToken?.length || 0,
-    });
 
     // Create video element
     const videoElement = document.createElement('video');
@@ -419,7 +405,6 @@ const EnhancedVideoPlayer: React.FC<VideoPlayerProps> = ({
         message: videoError?.message,
         details: videoError,
       });
-      console.error('Video source URL:', videoSourceUrl);
       console.error('Subtitles:', subtitles);
 
       // Provide more detailed error message

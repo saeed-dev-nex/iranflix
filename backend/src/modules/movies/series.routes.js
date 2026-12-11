@@ -23,7 +23,7 @@ router.get(
   restrictTo('admin', 'superadmin', 'series_admin'),
   seriesController.getSeriesById
 );
-router.get('/:slug', seriesController.getSeriesBySlug);
+router.get('/:slug', optionalProtect, seriesController.getSeriesBySlug);
 
 // --- Protected Routes (Admin Only) ---
 router.post(

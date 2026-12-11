@@ -2,61 +2,60 @@ import jwt from 'jsonwebtoken';
 import User from '../../modules/auth/user.model.js';
 import AppError from '../utils/AppError.js';
 
-export const protect = async (req, res, next) => {
-  let token;
+// Token verification (audit H4): HS256 pinned, tokenVersion revocation,
+// banned/pending accounts rejected, query-string tokens accepted ONLY on
+// stream routes (video players cannot set headers) — never elsewhere,
+// where they would leak into logs/history/referrers.
+const verifyToken = async (token) => {
+  const decoded = jwt.verify(token, process.env.JWT_SECRET, {
+    algorithms: ['HS256'],
+  });
+  const user = await User.findById(decoded.id).select('+tokenVersion');
+  if (!user) return null;
+  if ((decoded.tv ?? 0) !== (user.tokenVersion ?? 0)) return null;
+  if (user.status !== 'active') return null;
+  return user;
+};
 
-  // 1. Get token from header, cookie, or query parameter (for video streaming)
-  if (
-    req.headers.authorization &&
-    req.headers.authorization.startsWith('Bearer')
-  ) {
-    token = req.headers.authorization.split(' ')[1];
-  } else if (req.cookies && req.cookies.token) {
-    token = req.cookies.token;
-  } else if (req.query && req.query.token) {
-    // Support token in query parameter for video streaming
-    token = req.query.token;
+const extractToken = (req, { allowQuery = false } = {}) => {
+  if (req.headers.authorization?.startsWith('Bearer ')) {
+    return req.headers.authorization.split(' ')[1];
   }
+  if (req.cookies?.token) return req.cookies.token;
+  if (allowQuery && req.query?.token) return req.query.token;
+  return null;
+};
 
+const isStreamRoute = (req) =>
+  (req.originalUrl || '').split('?')[0].startsWith('/api/stream');
+
+export const protect = async (req, res, next) => {
+  const token = extractToken(req, { allowQuery: isStreamRoute(req) });
   if (!token) {
     return next(new AppError('شما وارد نشده‌اید! لطفا ابتدا وارد شوید.', 401));
   }
-
-  // 2. Verification token
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-
-    // 3. Check if user still exists
-    const currentUser = await User.findById(decoded.id);
+    const currentUser = await verifyToken(token);
     if (!currentUser) {
-      return next(
-        new AppError('کاربر مربوط به این توکن دیگر وجود ندارد.', 401)
-      );
+      return next(new AppError('توکن نامعتبر است یا حساب فعال نیست.', 401));
     }
 
-    // 4. Check Subscription Expiry (Auto-Downgrade)
+    // Subscription expiry (auto-downgrade)
     if (
       currentUser.subscription &&
       currentUser.subscription.plan !== 'Free' &&
       currentUser.subscription.endDate &&
       new Date(currentUser.subscription.endDate) < new Date()
     ) {
-      console.log(
-        `Subscription expired for user ${currentUser._id}. Downgrading to Free.`
-      );
       currentUser.subscription.plan = 'Free';
-      currentUser.subscription.isActive = true; // Free is always active
-      currentUser.subscription.endDate = undefined; // Clear end date
-      // Note: We don't necessarily clear startDate or history here, keep it simple.
-
+      currentUser.subscription.isActive = true;
+      currentUser.subscription.endDate = undefined;
       await currentUser.save({ validateBeforeSave: false });
     }
 
-    // 5. Grant Access
     req.user = currentUser;
     next();
   } catch (err) {
-    console.error('Auth Middleware Error:', err.message);
     if (err.name === 'TokenExpiredError') {
       return next(new AppError('Token expired. Please log in again.', 401));
     }
@@ -65,38 +64,21 @@ export const protect = async (req, res, next) => {
 };
 
 export const optionalProtect = async (req, res, next) => {
-  let token;
-
-  if (
-    req.headers.authorization &&
-    req.headers.authorization.startsWith('Bearer')
-  ) {
-    token = req.headers.authorization.split(' ')[1];
-  } else if (req.cookies && req.cookies.token) {
-    token = req.cookies.token;
-  }
-
-  if (!token) {
-    return next();
-  }
-
+  const token = extractToken(req);
+  if (!token) return next();
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const currentUser = await User.findById(decoded.id);
-    if (currentUser) {
-      req.user = currentUser;
-    }
-    next();
-  } catch (err) {
-    // If token is invalid, just proceed as guest
-    next();
+    const user = await verifyToken(token);
+    if (user) req.user = user;
+  } catch {
+    // Invalid/expired token: proceed as guest.
   }
+  next();
 };
 
 // Restrict to specific roles (e.g. 'superadmin')
 export const restrictTo = (...roles) => {
   return (req, res, next) => {
-    if (!roles.includes(req.user.role)) {
+    if (!req.user || !roles.includes(req.user.role)) {
       return next(new AppError('شما اجازه انجام این عملیات را ندارید', 403));
     }
     next();

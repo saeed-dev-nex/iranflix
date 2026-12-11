@@ -2,7 +2,11 @@
 
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useState, useEffect, Suspense } from 'react';
-import { mockPayment } from '@/lib/api';
+import { mockPayment, getSubscriptionPlans } from '@/lib/api';
+import {
+  MOCK_PAYMENT_ENABLED,
+  PAYMENT_GATEWAY_INACTIVE_MESSAGE,
+} from '@/lib/apiBase';
 import { useSession } from 'next-auth/react';
 
 function MockPaymentContent() {
@@ -19,22 +23,30 @@ function MockPaymentContent() {
   >('idle');
   const [message, setMessage] = useState('');
 
-  // Calculate Price for display (Should match Pricing Page logic)
-  const getPrice = () => {
-    let basePrice = 0;
-    if (planId === 'Silver') basePrice = 50000;
-    if (planId === 'Gold') basePrice = 90000;
-    if (planId === 'Diamond') basePrice = 150000;
-
-    let multiplier = 1;
-    if (duration === 3) multiplier = 0.9;
-    if (duration === 6) multiplier = 0.85;
-    if (duration === 12) multiplier = 0.8;
-
-    const finalPrice =
-      Math.round((basePrice * duration * multiplier) / 1000) * 1000;
-    return finalPrice.toLocaleString('fa-IR');
-  };
+  // Price comes from the backend plan catalog (single source of truth),
+  // not a hardcoded table that can drift from real prices.
+  const [price, setPrice] = useState<number | null>(null);
+  useEffect(() => {
+    if (!planId) return;
+    getSubscriptionPlans()
+      .then((res) => {
+        const plan = res.data?.find((pl: any) => pl.id === planId);
+        if (!plan) return;
+        const p: any = plan.price || {};
+        const total =
+          duration === 3
+            ? p.quarterly || p.monthly * 3
+            : duration === 6
+              ? p.semiannual || p.monthly * 6
+              : duration === 12
+                ? p.annual || p.monthly * 12
+                : p.monthly;
+        setPrice(total ?? null);
+      })
+      .catch(() => setPrice(null));
+  }, [planId, duration]);
+  const getPrice = () =>
+    price === null ? '—' : price.toLocaleString('fa-IR');
 
   const handlePayment = async (simulateFailure: boolean) => {
     if (!planId) return;
@@ -46,10 +58,6 @@ function MockPaymentContent() {
       console.warn('Session is not loaded yet');
       return; // Wait for session
     }
-
-    // Debug logging
-    console.log('Session:', session);
-    console.log('Access Token:', session.user?.accessToken);
 
     // Validate accessToken exists
     if (!session.user?.accessToken) {
@@ -129,6 +137,26 @@ function MockPaymentContent() {
 
   if (sessionStatus === 'unauthenticated') {
     return null; // Will redirect via useEffect
+  }
+
+  // C2: mock checkout exists only when explicitly enabled for development.
+  if (!MOCK_PAYMENT_ENABLED) {
+    return (
+      <div className='bg-[#141414] min-h-screen flex flex-col items-center justify-center text-white p-4'>
+        <div className='bg-[#191919] p-8 rounded-lg border border-gray-800 w-full max-w-md text-center'>
+          <h1 className='text-2xl font-bold mb-4'>پرداخت اشتراک</h1>
+          <p className='text-gray-400 mb-6'>
+            {PAYMENT_GATEWAY_INACTIVE_MESSAGE}
+          </p>
+          <button
+            onClick={() => router.push('/pricing')}
+            className='text-blue-400'
+          >
+            بازگشت به پلن‌ها
+          </button>
+        </div>
+      </div>
+    );
   }
 
   return (

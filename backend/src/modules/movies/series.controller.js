@@ -6,6 +6,7 @@ import Person from './models/person.model.js';
 import Episode from './models/episode.model.js';
 import personService from './person.service.js';
 import aiService from '../../common/services/ai.service.js';
+import { escapeRegex, pagination } from '../../common/utils/security.js';
 
 const catchAsync = (fn) => (req, res, next) => fn(req, res, next).catch(next);
 
@@ -28,7 +29,7 @@ export const importSeries = catchAsync(async (req, res, next) => {
     tmdbId,
     autoTranslate,
     (progress) => {
-      if (io) io.emit('import_progress', { ...progress, type: 'series' });
+      if (io) io.to('admins').emit('import_progress', { ...progress, type: 'series' });
     }
   );
 
@@ -91,10 +92,17 @@ export const getAllSeries = catchAsync(async (req, res, next) => {
   }
 
   if (req.query.search) {
-    filter.$or = [
-      { name: { $regex: req.query.search, $options: 'i' } },
-      { original_name: { $regex: req.query.search, $options: 'i' } },
+    const rx = escapeRegex(String(req.query.search).slice(0, 100));
+    const searchOr = [
+      { name: { $regex: rx, $options: 'i' } },
+      { original_name: { $regex: rx, $options: 'i' } },
     ];
+    if (filter.$or) {
+      filter.$and = [{ $or: filter.$or }, { $or: searchOr }];
+      delete filter.$or;
+    } else {
+      filter.$or = searchOr;
+    }
   }
 
   // Ongoing Filter (Next episode airs within 30 days OR aired in last 7 days)
@@ -105,9 +113,7 @@ export const getAllSeries = catchAsync(async (req, res, next) => {
     filter.next_air_date = { $gte: now, $lte: thirtyDaysLater };
   }
 
-  const page = req.query.page * 1 || 1;
-  const limit = req.query.limit * 1 || 20;
-  const skip = (page - 1) * limit;
+  const { page, limit, skip } = pagination(req.query);
 
   // Sorting
   let sortBy = '-createdAt'; // default: newest
@@ -179,6 +185,7 @@ export const getAllSeries = catchAsync(async (req, res, next) => {
 
 export const getSeriesById = catchAsync(async (req, res, next) => {
   const series = await TVSeries.findById(req.params.id)
+    .select('+video_source')
     .populate('genres')
     .populate({
       path: 'cast.person',
@@ -216,8 +223,15 @@ export const getSeriesById = catchAsync(async (req, res, next) => {
 
 export const getSeriesBySlug = catchAsync(async (req, res, next) => {
   const { slug } = req.params;
+  const isAdmin =
+    req.user && ['admin', 'superadmin', 'series_admin'].includes(req.user.role);
 
-  const series = await TVSeries.findOne({ slug, is_active: true })
+  const series = await TVSeries.findOne({
+    slug,
+    is_active: true,
+    ...(isAdmin ? {} : { publication_status: 'published' }),
+  })
+    .select('+video_source')
     .populate('genres')
     .populate({
       path: 'cast.person',
@@ -252,9 +266,11 @@ export const getSeriesBySlug = catchAsync(async (req, res, next) => {
     }
   }
 
+  const data = series.toObject();
+  if (!req.user) delete data.video_source; // guests: no source fields (C4)
   res.status(200).json({
     success: true,
-    data: series,
+    data,
   });
 });
 
@@ -473,7 +489,7 @@ export const syncSeries = catchAsync(async (req, res, next) => {
     autoTranslate,
     (progress) => {
       if (io)
-        io.emit('import_progress', {
+        io.to('admins').emit('import_progress', {
           ...progress,
           type: 'series',
           title: series.name,
@@ -853,7 +869,7 @@ export const translateSeasonsEpisodes = catchAsync(async (req, res, next) => {
         const percentage = Math.round((processed / total) * 100);
 
         if (io) {
-          io.emit('import_progress', {
+          io.to('admins').emit('import_progress', {
             percentage,
             message: `ترجمه (${processed}/${total}): ${
               item.type === 'season' ? 'فصل' : 'قسمت'
@@ -868,7 +884,7 @@ export const translateSeasonsEpisodes = catchAsync(async (req, res, next) => {
     }
 
     if (io) {
-      io.emit('import_progress', {
+      io.to('admins').emit('import_progress', {
         percentage: 100,
         message: 'ترجمه تمام موارد انجام شد.',
         type: 'series',
