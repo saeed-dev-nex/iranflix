@@ -42,12 +42,5 @@
     "eslint-config-next": "16.0.6",
     "tailwindcss": "^4",
     "typescript": "^5"
-  },
-  "pnpm": {
-    "overrides": {
-      "jsdom": "31.0.1",
-      "tldts": "7.6.6",
-      "tldts-core": "7.6.6"
-    }
   }
 }
