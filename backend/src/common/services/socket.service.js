@@ -1,6 +1,7 @@
 import { Server } from 'socket.io';
 import jwt from 'jsonwebtoken';
 import User from '../../modules/auth/user.model.js';
+import { getCorsOrigins } from '../utils/corsOrigins.js';
 
 // Socket.io authentication (audit H6): the handshake must carry a valid
 // JWT in `auth: { token }` (Authorization header also accepted). The user
@@ -22,7 +23,7 @@ const ADMIN_ROLES = [
 export const initSocket = (httpServer) => {
   io = new Server(httpServer, {
     cors: {
-      origin: [process.env.CLIENT_URL, process.env.ADMIN_URL].filter(Boolean),
+      origin: getCorsOrigins(),
       methods: ['GET', 'POST'],
       credentials: true,
     },

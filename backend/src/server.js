@@ -1,6 +1,7 @@
 import dotenv from 'dotenv';
 import express from 'express';
 import cors from 'cors';
+import { getCorsOrigins } from './common/utils/corsOrigins.js';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import http from 'http';
@@ -68,7 +69,7 @@ app.use(
 );
 app.use(
   cors({
-    origin: [process.env.CLIENT_URL, process.env.ADMIN_URL].filter(Boolean),
+    origin: getCorsOrigins(),
     credentials: true,
   })
 );
