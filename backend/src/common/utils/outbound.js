@@ -4,8 +4,9 @@ import { SocksProxyAgent } from 'socks-proxy-agent';
 import logger from './logger.js';
 
 /**
- * Outbound routing for external services (TMDB, Gemini, OpenSubtitles,
- * Google) that may be unreachable from the deployment network.
+ * Outbound routing for external services (TMDB, the AI providers
+ * Groq/Cloudflare/OpenRouter/Gemini, OpenSubtitles, Google) that may
+ * be unreachable from the deployment network.
  *
  * Two modes, both opt-in via env; with nothing set every request goes
  * direct exactly as before:
@@ -14,7 +15,8 @@ import logger from './logger.js';
  *    client's local proxy, or a proxy server you run abroad):
  *      OUTBOUND_PROXY_URL=http://127.0.0.1:10809
  *      OUTBOUND_PROXY_URL=socks5://127.0.0.1:1080
- *    Per-service override: TMDB_PROXY_URL / GEMINI_PROXY_URL /
+ *    Per-service override: TMDB_PROXY_URL / GROQ_PROXY_URL /
+ *    CLOUDFLARE_PROXY_URL / OPENROUTER_PROXY_URL / GEMINI_PROXY_URL /
  *    OPENSUBTITLES_PROXY_URL / GOOGLE_PROXY_URL.
  *
  * 2. Relay mode — route through the self-hosted allowlist relay in
@@ -35,6 +37,9 @@ import logger from './logger.js';
 
 const SERVICE_ENV_PREFIX = {
   tmdb: 'TMDB',
+  groq: 'GROQ',
+  cloudflare: 'CLOUDFLARE',
+  openrouter: 'OPENROUTER',
   gemini: 'GEMINI',
   opensubtitles: 'OPENSUBTITLES',
   google: 'GOOGLE',
@@ -152,7 +157,7 @@ export function createServiceAxios(service, defaults = {}) {
 
 /**
  * fetch()-compatible wrapper routed per getOutboundConfig, for plain
- * fetch call sites (Gemini REST, Google tokeninfo). Returns a real
+ * fetch call sites (AI providers, Google tokeninfo). Returns a real
  * Response.
  */
 export function createServiceFetch(service) {

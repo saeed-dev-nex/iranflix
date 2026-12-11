@@ -641,6 +641,35 @@ export const outboundTest = catchAsync(async (req, res) => {
       note: process.env.TMDB_API_KEY ? undefined : 'TMDB_API_KEY not set (401 expected)',
     },
     {
+      service: 'groq',
+      url: 'https://api.groq.com/openai/v1/models',
+      headers: process.env.GROQ_API_KEY
+        ? { Authorization: `Bearer ${process.env.GROQ_API_KEY}` }
+        : {},
+      note: process.env.GROQ_API_KEY ? undefined : 'GROQ_API_KEY not set (401 expected)',
+    },
+    {
+      service: 'cloudflare',
+      url: `https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID || 'unset'}/ai/v1/models`,
+      headers: process.env.CLOUDFLARE_API_TOKEN
+        ? { Authorization: `Bearer ${process.env.CLOUDFLARE_API_TOKEN}` }
+        : {},
+      note:
+        process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN
+          ? undefined
+          : 'CLOUDFLARE_ACCOUNT_ID/API_TOKEN not set (error status expected)',
+    },
+    {
+      service: 'openrouter',
+      url: process.env.OPENROUTER_API_KEY
+        ? 'https://openrouter.ai/api/v1/auth/key'
+        : 'https://openrouter.ai/api/v1/models',
+      headers: process.env.OPENROUTER_API_KEY
+        ? { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}` }
+        : {},
+      note: process.env.OPENROUTER_API_KEY ? undefined : 'OPENROUTER_API_KEY not set (public models list; reachability still proven)',
+    },
+    {
       service: 'gemini',
       url: 'https://generativelanguage.googleapis.com/v1beta/models',
       headers: process.env.GEMINI_API_KEY

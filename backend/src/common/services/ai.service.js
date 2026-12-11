@@ -2,64 +2,320 @@ import logger from '../utils/logger.js';
 import { createServiceFetch } from '../utils/outbound.js';
 
 /**
- * AI features via Google Gemini (free AI Studio tier).
+ * AI features via a failover chain of free providers.
  *
- * Model defaults to the `gemini-flash-lite-latest` alias, which tracks
- * the current Flash-Lite model; override with GEMINI_MODEL. The free
- * tier is rate-limited (roughly 15 RPM / 500 RPD for Flash-Lite), so
- * every method degrades gracefully: on any failure (no key, quota,
- * region block, network) callers get the original text / null / the
+ * No single free tier is limitless: each has rate caps and some
+ * geo-block certain networks (e.g. Gemini answers 400 "User location
+ * is not supported" for some VPN exit IPs). So requests walk a chain
+ * of providers and transparently move to the next one on any failure
+ * (auth/geo block, quota, 5xx, network), with an in-memory circuit
+ * breaker cooling a failed provider down instead of hammering it:
+ *   401/403/geo-400/404 -> 30 min, 429 -> Retry-After or 10 min
+ *   (capped at 6 h), 5xx/network/other -> 2 min.
+ *
+ * Providers (enabled only when configured; order overridable with
+ * AI_PROVIDER_ORDER, default "ollama,groq,cloudflare,openrouter,gemini"):
+ *   ollama     OLLAMA_BASE_URL (+ OLLAMA_MODEL, default qwen3:8b).
+ *              Local/self-hosted, truly unlimited, no key, direct fetch
+ *              (never routed through the outbound proxy/relay).
+ *   groq       GROQ_API_KEY (+ GROQ_MODEL, default qwen/qwen3.8-27b).
+ *              Free tier roughly 30 RPM / 1000 RPD / 200k tokens/day.
+ *   cloudflare CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_API_TOKEN
+ *              (+ CLOUDFLARE_AI_MODEL, default llama-3.3-70b fp8 fast).
+ *              Free tier 10k neurons/day.
+ *   openrouter OPENROUTER_API_KEY (+ OPENROUTER_MODEL, default
+ *              openrouter/free router over free models).
+ *   gemini     GEMINI_API_KEY (+ GEMINI_MODEL, default
+ *              gemini-flash-lite-latest). Free tier ~15 RPM / 500 RPD.
+ *
+ * Remote providers go through createServiceFetch(<name>) so the
+ * outbound proxy/relay routing applies per provider
+ * (<NAME>_PROXY_URL / <NAME>_RELAY_URL). API keys travel in headers,
+ * never in URLs, and are never logged.
+ *
+ * Every method degrades gracefully: when no provider is configured or
+ * all fail/cool down, callers get the original text / null / the
  * original ranking order instead of an exception.
- *
- * Requests go through createServiceFetch('gemini') so the outbound
- * proxy/relay routing (OUTBOUND_PROXY_URL / SERVICE_RELAY_URL /
- * GEMINI_PROXY_URL / GEMINI_RELAY_URL) applies. The API key travels in
- * the `x-goog-api-key` header, never in the URL, and is never logged.
  */
-const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
-const DEFAULT_MODEL = 'gemini-flash-lite-latest';
 const REQUEST_TIMEOUT_MS = 30000;
+const DEFAULT_ORDER = ['ollama', 'groq', 'cloudflare', 'openrouter', 'gemini'];
+const COOLDOWN_AUTH_MS = 30 * 60 * 1000;
+const COOLDOWN_RATE_MS = 10 * 60 * 1000;
+const COOLDOWN_RATE_MAX_MS = 6 * 60 * 60 * 1000;
+const COOLDOWN_TRANSIENT_MS = 2 * 60 * 1000;
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
+const GEMINI_DEFAULT_MODEL = 'gemini-flash-lite-latest';
+
+/** Remove Qwen-style <think>...</think> reasoning blocks. */
+export function stripThinkBlocks(text) {
+  if (typeof text !== 'string') return text;
+  return text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+}
+
+/** Parse a Retry-After header (seconds or HTTP-date) into ms, or null. */
+function parseRetryAfterMs(headers) {
+  const raw = headers?.get?.('retry-after');
+  if (!raw) return null;
+  const seconds = Number(raw);
+  if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000;
+  const date = Date.parse(raw);
+  if (!Number.isNaN(date)) return Math.max(0, date - Date.now());
+  return null;
+}
+
+class ProviderError extends Error {
+  constructor(provider, message, { status, retryAfterMs } = {}) {
+    super(message);
+    this.provider = provider;
+    this.status = status;
+    this.retryAfterMs = retryAfterMs;
+  }
+}
+
+/** How long to cool a provider down after this failure. */
+function cooldownMsFor(error) {
+  const status = error?.status;
+  if (status === 429) {
+    if (error.retryAfterMs != null) {
+      return Math.min(Math.max(error.retryAfterMs, 1000), COOLDOWN_RATE_MAX_MS);
+    }
+    return COOLDOWN_RATE_MS;
+  }
+  if (status === 401 || status === 403 || status === 404) {
+    return COOLDOWN_AUTH_MS;
+  }
+  if (
+    status === 400 &&
+    /location|region|country|geo|not supported for the api/i.test(error.message)
+  ) {
+    return COOLDOWN_AUTH_MS;
+  }
+  return COOLDOWN_TRANSIENT_MS;
+}
 
 export class AIService {
   /**
    * @param {object} [options]
-   * @param {string} [options.apiKey] defaults to GEMINI_API_KEY env
-   * @param {string} [options.model] defaults to GEMINI_MODEL env
-   * @param {Function} [options.fetchImpl] injectable fetch (tests)
-   * @param {number} [options.retryDelayMs] backoff before the single retry
+   * @param {object} [options.env] env override (defaults to process.env)
+   * @param {string} [options.apiKey] legacy: Gemini API key
+   * @param {string} [options.model] legacy: Gemini model
+   * @param {Function} [options.fetchImpl] injectable service fetch (tests)
+   * @param {Function} [options.directFetchImpl] injectable direct fetch (tests, Ollama)
+   * @param {Function} [options.now] clock override (tests)
    */
   constructor(options = {}) {
-    this.apiKey = options.apiKey ?? process.env.GEMINI_API_KEY;
-    const model = (options.model ?? process.env.GEMINI_MODEL ?? DEFAULT_MODEL)
+    const env = options.env ?? process.env;
+    this.env = env;
+    this.fetchImpl = options.fetchImpl || null;
+    this.directFetchImpl = options.directFetchImpl || null;
+    this.now = options.now || (() => Date.now());
+    this.serviceFetchCache = new Map();
+    this.cooldownUntil = new Map();
+
+    const geminiKey = options.apiKey ?? env.GEMINI_API_KEY;
+    const geminiModel = (
+      options.model ??
+      env.GEMINI_MODEL ??
+      GEMINI_DEFAULT_MODEL
+    )
       .toString()
       .trim()
       .replace(/^models\//, '');
-    this.modelName = model || DEFAULT_MODEL;
-    this.fetchImpl = options.fetchImpl || null;
-    this.retryDelayMs = options.retryDelayMs ?? 2000;
+    // Kept for backward compatibility with the Gemini-only version.
+    this.apiKey = geminiKey;
+    this.modelName = geminiModel || GEMINI_DEFAULT_MODEL;
 
-    if (!this.apiKey) {
+    const definitions = {
+      ollama: this.#ollamaDefinition(env),
+      groq: env.GROQ_API_KEY
+        ? {
+            name: 'groq',
+            kind: 'openai',
+            url: 'https://api.groq.com/openai/v1/chat/completions',
+            model: (env.GROQ_MODEL || 'qwen/qwen3.8-27b').trim(),
+            headers: { Authorization: `Bearer ${env.GROQ_API_KEY}` },
+          }
+        : null,
+      cloudflare:
+        env.CLOUDFLARE_ACCOUNT_ID && env.CLOUDFLARE_API_TOKEN
+          ? {
+              name: 'cloudflare',
+              kind: 'openai',
+              url:
+                'https://api.cloudflare.com/client/v4/accounts/' +
+                `${encodeURIComponent(env.CLOUDFLARE_ACCOUNT_ID)}/ai/v1/chat/completions`,
+              model: (
+                env.CLOUDFLARE_AI_MODEL ||
+                '@cf/meta/llama-3.3-70b-instruct-fp8-fast'
+              ).trim(),
+              headers: { Authorization: `Bearer ${env.CLOUDFLARE_API_TOKEN}` },
+            }
+          : null,
+      openrouter: env.OPENROUTER_API_KEY
+        ? {
+            name: 'openrouter',
+            kind: 'openai',
+            url: 'https://openrouter.ai/api/v1/chat/completions',
+            model: (env.OPENROUTER_MODEL || 'openrouter/free').trim(),
+            headers: {
+              Authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
+              'HTTP-Referer': env.CLIENT_URL || 'http://localhost:3000',
+              'X-Title': 'IRFLIX',
+            },
+          }
+        : null,
+      gemini: geminiKey
+        ? { name: 'gemini', kind: 'gemini', model: this.modelName }
+        : null,
+    };
+
+    const requested = (env.AI_PROVIDER_ORDER || '')
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    const order = requested.length ? requested : DEFAULT_ORDER;
+    const seen = new Set();
+    this.providers = [];
+    for (const name of order) {
+      if (seen.has(name)) continue;
+      seen.add(name);
+      if (definitions[name]) this.providers.push(definitions[name]);
+      else if (!DEFAULT_ORDER.includes(name)) {
+        logger.warn(`AI_PROVIDER_ORDER: unknown provider "${name}" ignored.`);
+      }
+    }
+
+    if (this.providers.length === 0) {
       logger.warn(
-        '⚠️ GEMINI_API_KEY is not set. AI features will not work. ' +
-          'Get a free key at https://aistudio.google.com/apikey'
+        '⚠️ No AI provider configured. AI features will not work. ' +
+          'Set at least one of GROQ_API_KEY / CLOUDFLARE_ACCOUNT_ID+' +
+          'CLOUDFLARE_API_TOKEN / OPENROUTER_API_KEY / GEMINI_API_KEY, ' +
+          'or OLLAMA_BASE_URL for a local model (see docs/AI_FA.md).'
+      );
+    } else {
+      logger.info(
+        'AI providers enabled (failover order): ' +
+          this.providers.map((p) => p.name).join(' → ')
       );
     }
   }
 
-  get fetch() {
-    if (!this.fetchImpl) {
-      this.fetchImpl = createServiceFetch('gemini');
+  #ollamaDefinition(env) {
+    const base = (env.OLLAMA_BASE_URL || '').trim().replace(/\/+$/, '');
+    if (!base) return null;
+    try {
+      new URL(base);
+    } catch {
+      logger.warn('OLLAMA_BASE_URL is not a valid URL; Ollama provider disabled.');
+      return null;
     }
-    return this.fetchImpl;
+    return {
+      name: 'ollama',
+      kind: 'openai',
+      url: `${base}/v1/chat/completions`,
+      model: (env.OLLAMA_MODEL || 'qwen3:8b').trim(),
+      headers: {},
+      direct: true, // local: never through outbound proxy/relay
+    };
   }
 
-  /**
-   * Single generateContent call. Returns the model's text output.
-   * Throws an Error with `.status` set on HTTP failure.
-   */
-  async #generateOnce({ system, user, temperature, json }) {
+  get hasProviders() {
+    return this.providers.length > 0;
+  }
+
+  /** Names of configured providers, in failover order. */
+  get enabledProviders() {
+    return this.providers.map((p) => p.name);
+  }
+
+  #fetchFor(provider) {
+    if (provider.direct) {
+      return this.directFetchImpl || this.fetchImpl || globalThis.fetch;
+    }
+    if (this.fetchImpl) return this.fetchImpl;
+    if (!this.serviceFetchCache.has(provider.name)) {
+      this.serviceFetchCache.set(
+        provider.name,
+        createServiceFetch(provider.name)
+      );
+    }
+    return this.serviceFetchCache.get(provider.name);
+  }
+
+  /** OpenAI-compatible chat completion (ollama/groq/cloudflare/openrouter). */
+  async #callOpenAI(provider, { system, user, temperature, json }, useJsonMode = true) {
+    const messages = [];
+    if (system) messages.push({ role: 'system', content: system });
+    messages.push({ role: 'user', content: user });
+    const body = { model: provider.model, messages, temperature };
+    if (json && useJsonMode) body.response_format = { type: 'json_object' };
+
+    let response;
+    try {
+      response = await this.#fetchFor(provider)(provider.url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...provider.headers },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+    } catch (error) {
+      throw new ProviderError(
+        provider.name,
+        `${provider.name} request failed: ${error.message}`
+      );
+    }
+
+    const raw = await response.text();
+    let data = null;
+    try {
+      data = raw ? JSON.parse(raw) : null;
+    } catch {
+      data = null;
+    }
+
+    if (!response.ok) {
+      const detail =
+        data?.error?.message ||
+        (typeof data?.error === 'string' ? data.error : null) ||
+        raw?.slice(0, 200) ||
+        response.statusText;
+      // Some providers/models reject response_format; retry once without.
+      if (
+        json &&
+        useJsonMode &&
+        response.status === 400 &&
+        /response_format|json/i.test(detail || '')
+      ) {
+        return this.#callOpenAI(
+          provider,
+          { system, user, temperature, json },
+          false
+        );
+      }
+      throw new ProviderError(
+        provider.name,
+        `${provider.name} API ${response.status}: ${detail}`,
+        {
+          status: response.status,
+          retryAfterMs: parseRetryAfterMs(response.headers),
+        }
+      );
+    }
+
+    const content = data?.choices?.[0]?.message?.content;
+    const text = typeof content === 'string' ? content : '';
+    if (!text.trim()) {
+      throw new ProviderError(
+        provider.name,
+        `${provider.name} returned no content`
+      );
+    }
+    return text;
+  }
+
+  /** Gemini generateContent (key in header, never in URL). */
+  async #callGemini(provider, { system, user, temperature, json }) {
     const body = {
       contents: [{ role: 'user', parts: [{ text: user }] }],
       generationConfig: {
@@ -71,18 +327,26 @@ export class AIService {
       body.systemInstruction = { parts: [{ text: system }] };
     }
 
-    const response = await this.fetch(
-      `${GEMINI_API_BASE}/models/${encodeURIComponent(this.modelName)}:generateContent`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': this.apiKey,
-        },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      }
-    );
+    let response;
+    try {
+      response = await this.#fetchFor(provider)(
+        `${GEMINI_API_BASE}/models/${encodeURIComponent(provider.model)}:generateContent`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': this.apiKey,
+          },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        }
+      );
+    } catch (error) {
+      throw new ProviderError(
+        provider.name,
+        `gemini request failed: ${error.message}`
+      );
+    }
 
     const raw = await response.text();
     let data = null;
@@ -95,9 +359,14 @@ export class AIService {
     if (!response.ok) {
       const detail =
         data?.error?.message || raw?.slice(0, 200) || response.statusText;
-      const error = new Error(`Gemini API ${response.status}: ${detail}`);
-      error.status = response.status;
-      throw error;
+      throw new ProviderError(
+        provider.name,
+        `Gemini API ${response.status}: ${detail}`,
+        {
+          status: response.status,
+          retryAfterMs: parseRetryAfterMs(response.headers),
+        }
+      );
     }
 
     const text = (data?.candidates?.[0]?.content?.parts || [])
@@ -105,7 +374,8 @@ export class AIService {
       .join('');
     if (!text) {
       const reason = data?.promptFeedback?.blockReason;
-      throw new Error(
+      throw new ProviderError(
+        provider.name,
         reason
           ? `Gemini returned no content (blocked: ${reason})`
           : 'Gemini returned no content'
@@ -114,30 +384,55 @@ export class AIService {
     return text;
   }
 
-  /** generateContent with one retry on transient 429/503 (free-tier quota). */
+  /**
+   * Walk the provider chain until one answers. Failed providers cool
+   * down (circuit breaker) and are skipped until their cooldown ends.
+   * Throws the last error when every provider fails or is cooling down.
+   */
   async #generate(args) {
-    try {
-      return await this.#generateOnce(args);
-    } catch (error) {
-      if (error?.status === 429 || error?.status === 503) {
-        await sleep(this.retryDelayMs);
-        return this.#generateOnce(args);
+    let lastError = null;
+    let attempted = 0;
+    for (const provider of this.providers) {
+      const until = this.cooldownUntil.get(provider.name) || 0;
+      if (until > this.now()) continue;
+      attempted += 1;
+      try {
+        const text =
+          provider.kind === 'gemini'
+            ? await this.#callGemini(provider, args)
+            : await this.#callOpenAI(provider, args);
+        return stripThinkBlocks(text);
+      } catch (error) {
+        lastError = error;
+        const cooldown = cooldownMsFor(error);
+        this.cooldownUntil.set(provider.name, this.now() + cooldown);
+        logger.warn(
+          `AI provider ${provider.name} failed (${error.message}); ` +
+            `cooling down ${Math.round(cooldown / 1000)}s, trying next provider.`
+        );
       }
-      throw error;
     }
+    if (!lastError) {
+      lastError = new Error(
+        attempted === 0
+          ? 'All AI providers are cooling down after recent failures'
+          : 'No AI provider available'
+      );
+    }
+    throw lastError;
   }
 
   #logError(context, error) {
-    if (error?.status === 403) {
-      logger.error(
-        `❌ ${context} Restricted (403): Access denied by Gemini. ` +
-          'If you are in a restricted region (e.g. Iran), enable a VPN or ' +
-          'configure the outbound proxy/relay (see docs/PROXY_SIMPLE_FA.md); ' +
-          'also check the API key restrictions in AI Studio.'
-      );
-    } else {
-      logger.error(`${context} Error (Gemini):`, error.message);
-    }
+    logger.error(`${context} Error (all AI providers failed):`, error.message);
+  }
+
+  /** Parse model JSON, tolerating ```json fences. Throws on failure. */
+  #parseJson(text) {
+    const cleaned = text
+      .trim()
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/, '');
+    return JSON.parse(cleaned);
   }
 
   /**
@@ -146,7 +441,7 @@ export class AIService {
    * @returns {Promise<string>} - Translated text
    */
   async translateToPersian(text) {
-    if (!this.apiKey) return text;
+    if (!this.hasProviders) return text;
     if (!text || text.trim().length === 0) return '';
 
     try {
@@ -170,7 +465,7 @@ export class AIService {
       });
 
       try {
-        const json = JSON.parse(translatedText);
+        const json = this.#parseJson(translatedText);
         return typeof json.persian_text === 'string' && json.persian_text.trim()
           ? json.persian_text.trim()
           : text;
@@ -191,7 +486,7 @@ export class AIService {
    * @returns {Promise<string>} - Persian name
    */
   async generatePersianName(name) {
-    if (!this.apiKey) return name;
+    if (!this.hasProviders) return name;
     if (!name) return '';
 
     try {
@@ -216,7 +511,7 @@ export class AIService {
       });
 
       try {
-        const json = JSON.parse(translatedText);
+        const json = this.#parseJson(translatedText);
         return typeof json.persian_name === 'string' && json.persian_name.trim()
           ? json.persian_name.trim()
           : name;
@@ -234,7 +529,7 @@ export class AIService {
    * Generate a Semantic User Persona based on preferences
    */
   async generateUserPersona(preferences, watchHistory = []) {
-    if (!this.apiKey) return null;
+    if (!this.hasProviders) return null;
 
     const genres = preferences?.genres || [];
     const actors = preferences?.likedActors || [];
@@ -273,8 +568,8 @@ export class AIService {
    */
   async rankContent(persona, candidates) {
     if (!candidates || candidates.length === 0) return [];
-    // No key: keep the caller's original (DB-score) order.
-    if (!this.apiKey) return candidates.slice(0, 10).map((c) => c._id);
+    // No provider: keep the caller's original (DB-score) order.
+    if (!this.hasProviders) return candidates.slice(0, 10).map((c) => c._id);
 
     // Limit candidates to save tokens (e.g., send simplified objects)
     const simplifiedCandidates = candidates.map((m, idx) => ({
@@ -303,7 +598,7 @@ export class AIService {
         json: true,
       });
 
-      const json = JSON.parse(text);
+      const json = this.#parseJson(text);
       return Array.isArray(json.ranked_ids) ? json.ranked_ids : [];
     } catch (error) {
       this.#logError('AI Ranking', error);
