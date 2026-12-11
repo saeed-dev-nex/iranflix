@@ -31,7 +31,7 @@ import {
 } from '../store/slices/seriesSlice';
 import { fetchGenres } from '../store/slices/genresSlice';
 import ConfirmModal from '../components/shared/ConfirmModal';
-import LoadingModal from '../components/shared/LoadingModal';
+
 import { useNavigate } from 'react-router-dom';
 import ImportModal from '../components/shared/ImportModal';
 import CustomMediaListItem from '../components/shared/CustomMediaListItem';
@@ -225,7 +225,7 @@ const SeriesPage = () => {
 
       <Tabs
         value={currentTab}
-        onChange={(e, v) => setCurrentTab(v)}
+        onChange={(_e, v) => setCurrentTab(v)}
         sx={{ mb: 3, borderBottom: 1, borderColor: 'divider' }}
       >
         <Tab label='همه سریال‌ها' value='all' />
@@ -300,7 +300,7 @@ const SeriesPage = () => {
         <ToggleButtonGroup
           value={viewMode}
           exclusive
-          onChange={(e, newMode) => {
+          onChange={(_e, newMode) => {
             if (newMode) setViewMode(newMode);
           }}
           aria-label='view mode'

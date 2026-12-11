@@ -10,6 +10,7 @@ import { authOptions } from '@/lib/auth';
 import { canAccessContent } from '@/lib/checkAccess';
 import AccessDeniedMessage from '@/components/shared/AccessDeniedMessage';
 import { getMySubscription } from '@/lib/api';
+import type { Movie } from '@/types';
 
 // Personalized response (plan-filtered stream links) — never ISR-cache it.
 export const dynamic = 'force-dynamic';
@@ -62,7 +63,7 @@ export default async function SeriesDetailsPage({
     );
   }
 
-  let relatedSeries = [];
+  let relatedSeries: Movie[] = [];
   if (series) {
     const relatedSeriesResponse = await getSimilarContent(series._id, 'series');
     relatedSeries = relatedSeriesResponse?.data || [];

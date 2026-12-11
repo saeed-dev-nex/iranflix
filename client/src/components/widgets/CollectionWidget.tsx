@@ -11,6 +11,7 @@ import {
   EffectCoverflow,
 } from 'swiper/modules';
 import { motion } from 'framer-motion';
+import type { Collection } from '@/types';
 
 // Import Swiper styles
 import 'swiper/css';
@@ -19,8 +20,10 @@ import 'swiper/css/pagination';
 import 'swiper/css/effect-coverflow';
 
 interface CollectionWidgetProps {
-  data: unknown;
-  settings: unknown;
+  data?: Collection | null;
+  settings?: {
+    background?: { type: string; value: string };
+  } | null;
   title?: string;
 }
 

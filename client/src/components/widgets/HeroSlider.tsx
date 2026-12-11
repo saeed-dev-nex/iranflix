@@ -15,8 +15,14 @@ import {
 import type { Swiper as SwiperType } from 'swiper';
 import 'swiper/css';
 import 'swiper/css/navigation';
+import type { Movie } from '@/types';
 
-const HeroSlider = ({ data, title }) => {
+interface HeroSliderProps {
+  data?: Movie[];
+  title?: string;
+}
+
+const HeroSlider = ({ data, title }: HeroSliderProps) => {
   const [swiperInstance, setSwiperInstance] = useState<SwiperType | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
 
@@ -44,7 +50,7 @@ const HeroSlider = ({ data, title }) => {
                     ? `https://image.tmdb.org/t/p/original${item.backdrop_path}`
                     : '/placeholder.jpg'
                 }
-                alt={item.title || item.name}
+                alt={item.title || item.name || ''}
                 fill
                 className='object-cover'
                 priority={index === 0}
@@ -94,7 +100,7 @@ const HeroSlider = ({ data, title }) => {
                   )}
                   <span className='text-gray-300 text-xs md:text-sm'>
                     {new Date(
-                      item.release_date || item.first_air_date
+                      item.release_date || item.first_air_date || 0
                     ).getFullYear()}
                   </span>
                 </div>
@@ -123,7 +129,7 @@ const HeroSlider = ({ data, title }) => {
                   </div>
                   <div className='text-gray-300 text-xs md:text-sm font-semibold'>
                     {new Date(
-                      item.release_date || item.first_air_date
+                      item.release_date || item.first_air_date || 0
                     ).toLocaleDateString('fa-IR')}
                   </div>
                 </div>
@@ -172,7 +178,7 @@ const HeroSlider = ({ data, title }) => {
                       ? `https://image.tmdb.org/t/p/w300${item.backdrop_path}`
                       : '/placeholder.jpg'
                   }
-                  alt={item.title || item.name}
+                  alt={item.title || item.name || ''}
                   fill
                   className='object-cover transition-transform duration-300 group-hover/thumb:scale-110'
                   unoptimized

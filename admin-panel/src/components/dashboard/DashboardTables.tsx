@@ -186,8 +186,10 @@ const DashboardTables: React.FC<DashboardTableProps> = ({ data, tabs }) => {
               {items.map((item) => (
                 <TableRow key={item.id} hover>
                   <TableCell>{item.user}</TableCell>
-                  <TableCell sx={{ maxWidth: 200 }} noWrap title={item.content}>
-                    {item.content}
+                  <TableCell sx={{ maxWidth: 200 }}>
+                    <Typography noWrap title={item.content}>
+                      {item.content}
+                    </Typography>
                   </TableCell>
                   <TableCell>
                     {new Date(item.date).toLocaleDateString('fa-IR')}
@@ -239,7 +241,7 @@ const DashboardTables: React.FC<DashboardTableProps> = ({ data, tabs }) => {
         {tabs && (
           <Tabs
             value={activeTab}
-            onChange={(e, v) => setActiveTab(v)}
+            onChange={(_e, v) => setActiveTab(v)}
             textColor='primary'
             indicatorColor='primary'
           >

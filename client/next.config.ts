@@ -48,6 +48,9 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // isomorphic-dompurify pulls in jsdom (node:worker_threads etc.), which
+  // Turbopack cannot bundle; keep it external so Node loads it at runtime.
+  serverExternalPackages: ['isomorphic-dompurify'],
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },

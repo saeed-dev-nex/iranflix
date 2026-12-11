@@ -16,7 +16,7 @@ import {
 } from '@mui/material';
 import {
   Plus,
-  Funnel,
+
   ListIcon,
   SquaresFourIcon,
   MagnifyingGlass,
@@ -32,7 +32,7 @@ import {
 } from '../store/slices/filmsSlice';
 import { fetchGenres } from '../store/slices/genresSlice';
 import ConfirmModal from '../components/shared/ConfirmModal';
-import LoadingModal from '../components/shared/LoadingModal';
+
 import { useNavigate } from 'react-router-dom';
 import ImportModal from '../components/shared/ImportModal';
 import CustomMediaListItem from '../components/shared/CustomMediaListItem';
@@ -90,7 +90,7 @@ const FilmsPage = () => {
       : { name: 'System', avatar: '' },
   }));
 
-  const [adminFilter, setAdminFilter] = useState('');
+  const [adminFilter] = useState('');
 
   const filteredList = mappedList.filter(
     (film) =>
@@ -226,7 +226,7 @@ const FilmsPage = () => {
 
       <Tabs
         value={currentTab}
-        onChange={(e, v) => setCurrentTab(v)}
+        onChange={(_e, v) => setCurrentTab(v)}
         sx={{ mb: 3, borderBottom: 1, borderColor: 'divider' }}
       >
         <Tab label='همه فیلم‌ها' value='all' />
@@ -309,7 +309,7 @@ const FilmsPage = () => {
         <ToggleButtonGroup
           value={viewMode}
           exclusive
-          onChange={(e, newMode) => {
+          onChange={(_e, newMode) => {
             if (newMode) setViewMode(newMode);
           }}
           aria-label='view mode'

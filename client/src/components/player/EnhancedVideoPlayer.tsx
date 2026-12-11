@@ -475,7 +475,9 @@ const EnhancedVideoPlayer: React.FC<VideoPlayerProps> = ({
     const loadSubtitles = async () => {
       // Create a map of existing tracks to avoid duplicates
       const existingTracks = new Set();
-      const tracks = player.remoteTextTracks();
+      const tracks = player.remoteTextTracks() as unknown as ArrayLike<{
+        src: string;
+      }>;
       for (let i = 0; i < tracks.length; i++) {
         existingTracks.add(tracks[i].src);
       }

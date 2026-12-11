@@ -31,7 +31,7 @@ import {
 } from '../store/slices/collectionsSlice';
 import ConfirmModal from '../components/shared/ConfirmModal';
 import { useNavigate } from 'react-router-dom';
-import CustomMediaListItem from '../components/shared/CustomMediaListItem';
+
 import CustomCardContent from '../components/shared/CustomMediaCard';
 import CollectionListItem from '../components/shared/CollectionListItem';
 import RefreshButton from '../components/shared/RefreshButton';
@@ -68,7 +68,11 @@ const CollectionsPage = () => {
     year: '',
     genres: [],
     poster:
-      collection.thumbnail || collection.items[0]?.contentId?.poster_path || '',
+      collection.thumbnail ||
+      (typeof collection.items[0]?.contentId === 'object'
+        ? collection.items[0].contentId.poster_path
+        : '') ||
+      '',
     rating: 0,
     status: (collection.publication_status ||
       (collection.is_active ? 'published' : 'draft')) as
@@ -209,7 +213,7 @@ const CollectionsPage = () => {
 
       <Tabs
         value={currentTab}
-        onChange={(e, v) => setCurrentTab(v)}
+        onChange={(_e, v) => setCurrentTab(v)}
         sx={{ mb: 3, borderBottom: 1, borderColor: 'divider' }}
       >
         <Tab label='همه کالکشن‌ها' value='all' />
@@ -267,7 +271,7 @@ const CollectionsPage = () => {
         <ToggleButtonGroup
           value={viewMode}
           exclusive
-          onChange={(e, newMode) => {
+          onChange={(_e, newMode) => {
             if (newMode) setViewMode(newMode);
           }}
           aria-label='view mode'

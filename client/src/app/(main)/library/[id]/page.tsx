@@ -111,7 +111,7 @@ export default function PlaylistDetailsPage() {
               : '/placeholder.jpg';
             const title = content.title || content.name || 'عنوان نامشخص';
             const link =
-              content.type === 'TVSeries' || item.contentType === 'TVSeries'
+              content.type === 'series' || item.contentType === 'TVSeries'
                 ? `/series/${content.slug || content._id}`
                 : `/movies/${content.slug || content._id}`;
 

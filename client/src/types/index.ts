@@ -213,6 +213,11 @@ export interface Person {
   biography?: string;
   birthday?: string;
   place_of_birth?: string;
+  popularity?: number;
+  credits?: {
+    movies: Movie[];
+    series: Movie[];
+  };
 }
 
 export interface Collection {
@@ -226,6 +231,10 @@ export interface Collection {
     order?: number;
   }[];
   showRank?: boolean;
+  background?: {
+    type: string;
+    value: string;
+  };
 }
 
 export interface Widget {

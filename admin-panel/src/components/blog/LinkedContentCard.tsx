@@ -26,7 +26,7 @@ const LinkedContentCard: React.FC<LinkedContentCardProps> = ({ formik }) => {
   const [searchOptions, setSearchOptions] = useState<any[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
 
-  const handleSearch = async (event: any, newInputValue: string) => {
+  const handleSearch = async (_event: any, newInputValue: string) => {
     if (!newInputValue) return;
     setSearchLoading(true);
     try {
@@ -83,7 +83,7 @@ const LinkedContentCard: React.FC<LinkedContentCardProps> = ({ formik }) => {
             getOptionLabel={(option) => option.title || option.name || ''}
             filterOptions={(x) => x}
             onInputChange={handleSearch}
-            onChange={(event, newValue) => {
+            onChange={(_event, newValue) => {
               formik.setFieldValue('linkedContent.item', newValue?._id || null);
             }}
             renderInput={(params) => (

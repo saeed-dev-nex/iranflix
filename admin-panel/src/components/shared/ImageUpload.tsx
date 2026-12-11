@@ -14,12 +14,14 @@ interface ImageUploadProps {
   label: string;
   value: string;
   onChange: (url: string) => void;
+  onRemove?: () => void;
 }
 
 const ImageUpload: React.FC<ImageUploadProps> = ({
   label,
   value,
   onChange,
+  onRemove,
 }) => {
   const [uploading, setUploading] = useState(false);
   const [tab, setTab] = useState(0); // 0: File, 1: URL
@@ -107,7 +109,7 @@ const ImageUpload: React.FC<ImageUploadProps> = ({
             size='small'
             color='error'
             // startIcon={<TrashIcon />}
-            onClick={() => onChange('')}
+            onClick={() => (onRemove ? onRemove() : onChange(''))}
             sx={{
               position: 'absolute',
               top: -10,

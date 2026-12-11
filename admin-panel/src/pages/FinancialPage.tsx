@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Box,
   Typography,
@@ -25,9 +25,10 @@ import {
 } from 'recharts';
 import api from '../config/axios';
 import RefreshButton from '../components/shared/RefreshButton';
+import type { FinancialStats } from '../types';
 
 const FinancialPage = () => {
-  const [stats, setStats] = useState(null);
+  const [stats, setStats] = useState<FinancialStats | null>(null);
   const [loading, setLoading] = useState(true);
 
   const fetchStats = async () => {
@@ -57,7 +58,7 @@ const FinancialPage = () => {
       </Box>
 
       <Grid container spacing={3} mb={4}>
-        <Grid item xs={12} md={4}>
+        <Grid size={{ xs: 12, md: 4 }}>
           <Card sx={{ bgcolor: 'primary.light', colro: 'white' }}>
             <CardContent>
               <Typography variant='h6' gutterBottom>

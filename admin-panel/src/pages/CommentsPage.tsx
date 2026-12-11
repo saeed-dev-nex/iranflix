@@ -64,7 +64,7 @@ const CommentsPage = () => {
     dispatch(fetchComments());
   }, [dispatch]);
 
-  const handleTabChange = (event: React.SyntheticEvent, newValue: number) => {
+  const handleTabChange = (_event: React.SyntheticEvent, newValue: number) => {
     setTabValue(newValue);
   };
 
@@ -326,7 +326,7 @@ const CommentsPage = () => {
             </DialogTitle>
             <DialogContent sx={{ mt: 2 }}>
               <Grid container spacing={3}>
-                <Grid item xs={12} md={4}>
+                <Grid size={{ xs: 12, md: 4 }}>
                   <Card variant='outlined'>
                     {getTargetImage(viewModal.comment) && (
                       <CardMedia
@@ -350,7 +350,7 @@ const CommentsPage = () => {
                     </CardContent>
                   </Card>
                 </Grid>
-                <Grid item xs={12} md={8}>
+                <Grid size={{ xs: 12, md: 8 }}>
                   <Stack spacing={3}>
                     <Box
                       sx={{

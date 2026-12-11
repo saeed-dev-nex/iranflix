@@ -3,7 +3,7 @@ import DatePicker, { DateObject } from 'react-multi-date-picker';
 import persian from 'react-date-object/calendars/persian';
 import persian_fa from 'react-date-object/locales/persian_fa';
 import { TextField } from '@mui/material';
-import type { TextFieldProps } from '@mui/material';
+import type {} from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 
 interface JalaliDatePickerProps {

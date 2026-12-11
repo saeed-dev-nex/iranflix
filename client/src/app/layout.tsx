@@ -1,21 +1,11 @@
 import type { Metadata } from 'next';
-import { Geist, Geist_Mono } from 'next/font/google';
+import '@fontsource-variable/vazirmatn';
 import { NextAuthProvider } from '@/components/providers/NextAuthProvider';
 import './globals.css';
 import 'swiper/css';
 import 'swiper/css/pagination';
 import 'swiper/css/navigation';
 import 'swiper/css/effect-fade';
-
-const geistSans = Geist({
-  variable: '--font-geist-sans',
-  subsets: ['latin'],
-});
-
-const geistMono = Geist_Mono({
-  variable: '--font-geist-mono',
-  subsets: ['latin'],
-});
 
 export const metadata: Metadata = {
   title: 'IRFLIX | محلی برای سرگرمی و فراقت',
@@ -32,7 +22,7 @@ export default function RootLayout({
   return (
     <html lang='fa' dir='rtl' suppressHydrationWarning>
       <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
+        className='antialiased'
       >
         <NextAuthProvider>
           <GlobalProvider>{children}</GlobalProvider>

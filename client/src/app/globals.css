@@ -6,6 +6,8 @@
   --color-text-primary: #ffffff;
   --color-text-secondary: #b3b3b3;
   --color-background: #141414;
+  --font-sans: 'Vazirmatn Variable', 'Vazirmatn', Tahoma, Arial, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 }
 
 /* Custom Scrollbar */
@@ -23,10 +25,15 @@
   background: #555;
 }
 
+/* MUI has no ThemeProvider here; force the Persian font over its Roboto stack */
+body [class*='Mui'] {
+  font-family: var(--font-sans);
+}
+
 body {
   background-color: black;
   color: white;
-  font-family: 'Inter', sans-serif;
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
 

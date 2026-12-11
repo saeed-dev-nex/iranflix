@@ -28,3 +28,66 @@ export interface FilmsState {
 }
 
 export * from "./series";
+
+export interface PlanContentAccess {
+  value: string;
+  label: string;
+}
+
+export interface PlanBonus {
+  purchaseDuration: number;
+  rewardMonths: number;
+}
+
+export interface SubscriptionPlan {
+  _id: string;
+  id: string;
+  name: string;
+  description?: string;
+  price: {
+    monthly: number;
+    quarterly?: number;
+    semiannual?: number;
+    annual?: number;
+  };
+  constraints: {
+    quality: string;
+    concurrentStreams: number;
+    maxPlaylists?: number;
+    maxItems?: number;
+    contentAccess?: (string | PlanContentAccess)[];
+    adsEnabled?: boolean;
+    downloadEnabled?: boolean;
+  };
+  bonuses?: PlanBonus[];
+}
+
+export interface Coupon {
+  _id: string;
+  code: string;
+  description?: string;
+  discountType: string;
+  discountValue: number;
+  targetPlans?: string[];
+  targetDurations?: number[];
+  usedCount: number;
+  maxUses: number;
+  expiresAt?: string;
+  isActive: boolean;
+}
+
+export interface FinancialTransaction {
+  _id: string;
+  refId?: string;
+  user?: { username?: string } | null;
+  amount: number;
+  plan?: string;
+  status: string;
+  createdAt: string;
+}
+
+export interface FinancialStats {
+  totalRevenue: number;
+  revenueChart?: { month: string; count: number }[];
+  recentTransactions?: FinancialTransaction[];
+}

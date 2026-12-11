@@ -320,7 +320,7 @@ const ActorsPage = () => {
         <ToggleButtonGroup
           value={viewMode}
           exclusive
-          onChange={(e, newMode) => {
+          onChange={(_e, newMode) => {
             if (newMode) setViewMode(newMode);
           }}
           aria-label='view mode'

@@ -1,5 +1,6 @@
 import React from 'react';
 import dynamic from 'next/dynamic';
+import type { ApiResponse, Widget } from '@/types';
 
 const HeroSlider = dynamic(() => import('./widgets/HeroSlider'));
 const MovieRow = dynamic(() => import('./widgets/MovieRow'));
@@ -30,15 +31,22 @@ const WIDGET_COMPONENTS = {
  *
  * Role: Central UI Builder
  */
-const PageRenderer = ({ layout }) => {
+type PageLayout =
+  | Widget[]
+  | { widgets?: Widget[] }
+  | ApiResponse<Widget[]>
+  | null
+  | undefined;
+
+const PageRenderer = ({ layout }: { layout: PageLayout }) => {
   // Normalize input: layout can be { widgets: [] } OR just [] OR { success: true, data: [] }
-  let widgets = [];
+  let widgets: Widget[] = [];
 
   if (Array.isArray(layout)) {
     widgets = layout;
-  } else if (layout?.widgets && Array.isArray(layout.widgets)) {
+  } else if (layout && 'widgets' in layout && Array.isArray(layout.widgets)) {
     widgets = layout.widgets;
-  } else if (layout?.data && Array.isArray(layout.data)) {
+  } else if (layout && 'data' in layout && Array.isArray(layout.data)) {
     // Handle API response wrapper { success: true, data: [...] } if passed directly
     widgets = layout.data;
   }

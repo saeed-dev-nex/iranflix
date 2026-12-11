@@ -4,6 +4,7 @@ import axios from '../../config/axios';
 interface Actor {
   _id: string;
   name: string;
+  original_name?: string;
   profile_path: string;
   popularity: number;
 }

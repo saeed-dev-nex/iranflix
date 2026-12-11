@@ -16,6 +16,7 @@ interface Comment {
   targetModel: string;
   targetId: CommentTarget;
   status: 'pending' | 'approved' | 'rejected';
+  rating?: number;
   createdAt: string;
 }
 

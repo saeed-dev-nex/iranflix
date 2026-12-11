@@ -91,13 +91,13 @@ const BlogPage = () => {
     );
   }, [dispatch, page, limit, tabValue, category]);
 
-  const handleTabChange = (event: React.SyntheticEvent, newValue: string) => {
+  const handleTabChange = (_event: React.SyntheticEvent, newValue: string) => {
     setTabValue(newValue);
     setPage(1);
   };
 
   const handleViewChange = (
-    event: React.MouseEvent<HTMLElement>,
+    _event: React.MouseEvent<HTMLElement>,
     newView: 'grid' | 'list' | null
   ) => {
     if (newView !== null) {
@@ -106,7 +106,7 @@ const BlogPage = () => {
   };
 
   const handlePageChange = (
-    event: React.ChangeEvent<unknown>,
+    _event: React.ChangeEvent<unknown>,
     value: number
   ) => {
     setPage(value);

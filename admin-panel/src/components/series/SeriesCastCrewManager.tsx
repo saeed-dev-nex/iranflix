@@ -180,7 +180,7 @@ const SeriesCastCrewManager: React.FC<SeriesCastCrewManagerProps> = ({
       <DragDropContext onDragEnd={onDragEnd}>
         <Grid container spacing={4}>
           {/* CAST SECTION */}
-          <Grid item xs={12} md={6}>
+          <Grid size={{ xs: 12, md: 6 }}>
             <Paper sx={{ p: 2 }}>
               <Typography variant='h6' gutterBottom>
                 بازیگران (Cast)
@@ -349,7 +349,7 @@ const SeriesCastCrewManager: React.FC<SeriesCastCrewManagerProps> = ({
           </Grid>
 
           {/* CREW SECTION (Created By) */}
-          <Grid item xs={12} md={6}>
+          <Grid size={{ xs: 12, md: 6 }}>
             <Paper sx={{ p: 2 }}>
               <Typography variant='h6' gutterBottom>
                 عوامل / سازندگان (Creators)

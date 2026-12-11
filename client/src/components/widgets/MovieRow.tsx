@@ -57,7 +57,7 @@ const MovieRow: React.FC<MovieRowProps> = ({ data, title }) => {
                     ? `https://image.tmdb.org/t/p/w500${movie.poster_path}`
                     : '/assets/images/placeholder.jpg'
                 }
-                alt={movie.title || movie.name}
+                alt={movie.title || movie.name || ''}
                 fill
                 unoptimized
                 className='object-cover transition-transform duration-500 group-hover:scale-110'
@@ -74,7 +74,7 @@ const MovieRow: React.FC<MovieRowProps> = ({ data, title }) => {
                   <div className='flex items-center justify-center gap-2 text-xs text-gray-300'>
                     <span>
                       {new Date(
-                        movie.release_date || movie.first_air_date
+                        movie.release_date || movie.first_air_date || 0
                       ).getFullYear()}
                     </span>
                     {movie.vote_average > 0 && (

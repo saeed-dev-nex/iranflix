@@ -42,6 +42,15 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 
+interface CollectionSearchItem {
+  _id: string;
+  title?: string;
+  name?: string;
+  poster_path?: string;
+  release_date?: string;
+  first_air_date?: string;
+}
+
 const SortableItem = ({ item, index, onDelete }: any) => {
   const { attributes, listeners, setNodeRef, transform, transition } =
     useSortable({ id: item._id });
@@ -108,8 +117,8 @@ const CollectionFormPage = () => {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [searchLoading, setSearchLoading] = useState(false);
-  const [searchResults, setSearchResults] = useState<unknown[]>([]);
-  const [selectedItems, setSelectedItems] = useState<unknown[]>([]);
+  const [searchResults, setSearchResults] = useState<CollectionSearchItem[]>([]);
+  const [selectedItems, setSelectedItems] = useState<CollectionSearchItem[]>([]);
 
   const [initialValues, setInitialValues] = useState({
     name: '',
@@ -139,12 +148,12 @@ const CollectionFormPage = () => {
     const { active, over } = event;
 
     if (over && active.id !== over.id) {
-      setSelectedItems((items: unknown) => {
+      setSelectedItems((items) => {
         const oldIndex = items.findIndex(
-          (item: unknown) => item._id === active.id
+          (item) => item._id === active.id
         );
         const newIndex = items.findIndex(
-          (item: unknown) => item._id === over.id
+          (item) => item._id === over.id
         );
         return arrayMove(items, oldIndex, newIndex);
       });
@@ -305,13 +314,13 @@ const CollectionFormPage = () => {
               <Autocomplete
                 multiple
                 options={searchResults}
-                getOptionLabel={(option) => option.title || option.name}
+                getOptionLabel={(option) => option.title || option.name || ''}
                 loading={searchLoading}
-                onInputChange={(event, newInputValue) => {
+                onInputChange={(_event, newInputValue) => {
                   handleSearch(newInputValue);
                 }}
                 value={selectedItems}
-                onChange={(event, newValue) => {
+                onChange={(_event, newValue) => {
                   setSelectedItems(newValue);
                 }}
                 renderInput={(params) => (
@@ -390,7 +399,7 @@ const CollectionFormPage = () => {
                 <MenuItem value='archived'>آرشیو</MenuItem>
               </TextField>
             </Grid>
-            <Grid item xs={12} md={6}>
+            <Grid size={{ xs: 12, md: 6 }}>
               <FormControlLabel
                 control={
                   <Switch
@@ -402,7 +411,7 @@ const CollectionFormPage = () => {
                 label='فعال (نمایش در سایت)'
               />
             </Grid>
-            <Grid item xs={12} md={6}>
+            <Grid size={{ xs: 12, md: 6 }}>
               <FormControlLabel
                 control={
                   <Switch

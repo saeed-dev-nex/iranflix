@@ -7,6 +7,7 @@ import {
   Button,
   List,
   ListItem,
+  ListItemButton,
   ListItemText,
   IconButton,
   Typography,
@@ -100,8 +101,7 @@ const UserLibraryModal = ({
                 }}
               >
                 <ListItem
-                  button
-                  onClick={() => handleExpand(playlist._id)}
+                  disablePadding
                   secondaryAction={
                     <IconButton
                       edge='end'
@@ -115,6 +115,9 @@ const UserLibraryModal = ({
                     </IconButton>
                   }
                 >
+                  <ListItemButton
+                    onClick={() => handleExpand(playlist._id)}
+                  >
                   <ListItemText
                     primary={playlist.name}
                     secondary={`${playlist.items?.length || 0} آیتم - ${
@@ -127,6 +130,7 @@ const UserLibraryModal = ({
                   ) : (
                     <ExpandMoreIcon />
                   )}
+                  </ListItemButton>
                 </ListItem>
                 <Collapse
                   in={expandedPlaylist === playlist._id}
