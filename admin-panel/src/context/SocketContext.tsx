@@ -76,8 +76,19 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({
             message: `پیام جدید از ${message.sender.username}: ${message.message}`,
           });
           // Play sound (optional)
-          const audio = new Audio("/notification.mp3"); // Ensure file exists or remove
-          audio.play().catch(() => {});
+          // Notification beep synthesized locally (no audio asset needed)
+          try {
+            const ctx = new AudioContext();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.frequency.value = 880;
+            gain.gain.setValueAtTime(0.08, ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+            osc.connect(gain).connect(ctx.destination);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.25);
+            osc.onended = () => ctx.close().catch(() => {});
+          } catch { /* sound is best-effort */ }
         }
       });
 
