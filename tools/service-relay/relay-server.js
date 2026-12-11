@@ -3,7 +3,7 @@
  * IRFLIX service relay — zero-dependency allowlist forwarding proxy.
  *
  * Deploy on a VPS outside the filtered network so the IRFLIX backend
- * can reach TMDB / Groq / OpenSubtitles / Google through it.
+ * can reach TMDB / Gemini / OpenSubtitles / Google through it.
  * This is NOT an open proxy:
  *   - every request must carry `x-relay-token` matching RELAY_TOKEN
  *     (constant-time comparison),
@@ -33,7 +33,6 @@ const MAX_BODY_BYTES = Number(process.env.RELAY_MAX_BODY_BYTES || 10 * 1024 * 10
 const ALLOWED_HOSTS = new Set([
   'api.themoviedb.org',
   'image.tmdb.org',
-  'api.groq.com',
   'generativelanguage.googleapis.com',
   'api.opensubtitles.com',
   'dl.opensubtitles.org',
