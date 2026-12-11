@@ -10,6 +10,7 @@ import {
 } from '../../common/utils/emailTemplates.js';
 import { calculateReferralReward } from '../users/user.service.js';
 import { issueOtp, verifyOtpCode } from '../../common/utils/otp.js';
+import logger from '../../common/utils/logger.js';
 
 // JWTs carry the user's tokenVersion (`tv`) so password change/reset and
 // bans revoke outstanding tokens (audit H4). HS256 is pinned on verify.
@@ -22,6 +23,18 @@ export const signToken = (user) =>
 const assertString = (value, field) => {
   if (typeof value !== 'string' || !value) {
     throw new AppError(`لطفا ${field} را وارد کنید`, 400);
+  }
+};
+
+// bcrypt silently truncates past 72 bytes; reject instead of letting
+// two different long passwords collide (audit M8).
+export const assertPasswordPolicy = (password) => {
+  assertString(password, 'رمز عبور');
+  if (password.length < 8) {
+    throw new AppError('رمز عبور باید حداقل ۸ کاراکتر باشد', 400);
+  }
+  if (Buffer.byteLength(password, 'utf8') > 72) {
+    throw new AppError('رمز عبور بیش از حد طولانی است', 400);
   }
 };
 
@@ -68,6 +81,14 @@ class AuthService {
     if (!allowedRoles.includes(specificRole)) {
       throw new AppError('نقش نامعتبر است', 400);
     }
+    const ALLOWED_PERMISSIONS = [
+      'manage_movies', 'manage_series', 'manage_blog', 'manage_comments',
+      'manage_users', 'manage_genres', 'manage_persons', 'manage_ads',
+      'manage_collections', 'manage_requests', 'view_dashboard',
+    ];
+    const cleanPermissions = Array.isArray(permissions)
+      ? permissions.filter((p) => ALLOWED_PERMISSIONS.includes(p))
+      : [];
 
     const inviteToken = crypto.randomBytes(32).toString('hex');
     const hashedToken = crypto.createHash('sha256').update(inviteToken).digest('hex');
@@ -78,7 +99,7 @@ class AuthService {
       email,
       password,
       role: specificRole,
-      permissions: Array.isArray(permissions) ? permissions : [],
+      permissions: cleanPermissions,
       status: 'pending',
       invitedBy: inviterId,
       verificationToken: hashedToken,
@@ -102,7 +123,7 @@ class AuthService {
   async registerAdmin(token, { username, password }) {
     assertString(token, 'توکن');
     assertString(username, 'نام کاربری');
-    assertString(password, 'رمز عبور');
+    assertPasswordPolicy(password);
     const hashedToken = crypto.createHash('sha256').update(token).digest('hex');
     const user = await User.findOne({
       verificationToken: hashedToken,
@@ -124,10 +145,7 @@ class AuthService {
   async register({ username, email, password, referralCode }) {
     assertString(username, 'نام کاربری');
     email = normalizeEmail(email);
-    assertString(password, 'رمز عبور');
-    if (password.length < 8) {
-      throw new AppError('رمز عبور باید حداقل ۸ کاراکتر باشد', 400);
-    }
+    assertPasswordPolicy(password);
 
     const existingUser = await User.findOne({ $or: [{ email }, { username }] });
     if (existingUser) {
@@ -174,7 +192,7 @@ class AuthService {
       });
     } catch (err) {
       emailDelivered = false;
-      console.error('Activation email failed:', err.message);
+      logger.error('Activation email failed:', err.message);
     }
 
     if (referralLinkDoc) {
@@ -213,7 +231,7 @@ class AuthService {
       try {
         await calculateReferralReward(user.invitedBy, user._id, 'signup');
       } catch (err) {
-        console.error('Referral Reward Error:', err.message);
+        logger.error('Referral Reward Error:', err.message);
       }
     }
     return { user, token: signToken(user) };
@@ -241,7 +259,7 @@ class AuthService {
           message: `<h1>بازنشانی رمز عبور</h1><p>برای بازنشانی رمز عبور خود روی لینک زیر کلیک کنید:</p><a href="${resetUrl}" clicktracking=off>${resetUrl}</a>`,
         });
       } catch (err) {
-        console.error('Reset email failed:', err.message);
+        logger.error('Reset email failed:', err.message);
       }
     }
     return { message: GENERIC_RESET_MESSAGE };
@@ -249,10 +267,7 @@ class AuthService {
 
   async resetPassword(token, password) {
     assertString(token, 'توکن');
-    assertString(password, 'رمز عبور');
-    if (password.length < 8) {
-      throw new AppError('رمز عبور باید حداقل ۸ کاراکتر باشد', 400);
-    }
+    assertPasswordPolicy(password);
     const hashedToken = crypto.createHash('sha256').update(token).digest('hex');
     const user = await User.findOne({
       resetPasswordToken: hashedToken,
@@ -260,6 +275,13 @@ class AuthService {
     }).select('+password +passwordHistory +tokenVersion');
     if (!user) {
       throw new AppError('توکن نامعتبر یا منقضی شده است', 400);
+    }
+    // Reject reuse of current/recent passwords, same as OTP flow (M8).
+    const bcrypt = (await import('bcryptjs')).default;
+    for (const hash of [user.password, ...(user.passwordHistory || [])]) {
+      if (hash && (await bcrypt.compare(password, hash))) {
+        throw new AppError('رمز عبور جدید نمی‌تواند با رمزهای قبلی یکسان باشد', 400);
+      }
     }
     if (user.password) {
       user.passwordHistory = [...(user.passwordHistory || []), user.password].slice(-5);
@@ -287,7 +309,7 @@ class AuthService {
             message: getOtpTemplate(code),
           });
         } catch (err) {
-          console.error('Login OTP email failed:', err.message);
+          logger.error('Login OTP email failed:', err.message);
         }
       }
     }
@@ -385,7 +407,7 @@ class AuthService {
         try {
           await calculateReferralReward(invitedBy, user._id, 'signup');
         } catch (err) {
-          console.error('Referral Reward Error (Google):', err.message);
+          logger.error('Referral Reward Error (Google):', err.message);
         }
       }
       if (referralLinkDoc) {

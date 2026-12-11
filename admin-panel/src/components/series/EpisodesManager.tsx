@@ -30,6 +30,8 @@ import AITranslateButton from '../shared/AITranslateButton';
 import StreamLinksInput, { type StreamLink } from '../shared/StreamLinksInput';
 import SubtitleManager from './SeasonSubtitleManager';
 
+import { notifyError } from '../../utils/notify';
+
 interface EpisodesManagerProps {
   seriesId: string;
   seasonNumber: number;
@@ -71,7 +73,7 @@ const EpisodesManager: React.FC<EpisodesManagerProps> = ({
       );
       setEpisodes(res.data.data);
     } catch (error) {
-      console.error(error);
+      notifyError(error);
     } finally {
       setLoading(false);
     }
@@ -126,7 +128,7 @@ const EpisodesManager: React.FC<EpisodesManagerProps> = ({
       setOpenDialog(false);
       fetchEpisodes();
     } catch (error) {
-      console.error(error);
+      notifyError(error);
       setConfirmModal({
         open: true,
         title: 'خطا',
@@ -149,7 +151,7 @@ const EpisodesManager: React.FC<EpisodesManagerProps> = ({
           fetchEpisodes();
           setConfirmModal((prev) => ({ ...prev, open: false }));
         } catch (error) {
-          console.error(error);
+          notifyError(error);
         }
       },
     });
@@ -211,7 +213,7 @@ const EpisodesManager: React.FC<EpisodesManagerProps> = ({
                 }
               />
               <ListItemSecondaryAction>
-                <IconButton
+                <IconButton aria-label='ویرایش'
                   edge='end'
                   size='small'
                   onClick={() => handleOpen(episode)}
@@ -219,7 +221,7 @@ const EpisodesManager: React.FC<EpisodesManagerProps> = ({
                 >
                   <PencilSimple />
                 </IconButton>
-                <IconButton
+                <IconButton aria-label='حذف'
                   edge='end'
                   size='small'
                   onClick={() => handleDelete(episode._id)}

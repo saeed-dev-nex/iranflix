@@ -17,7 +17,6 @@ export default function GenresPage() {
           setGenres(response.data);
         }
       } catch (error) {
-        console.error("Error fetching genres:", error);
       } finally {
         setLoading(false);
       }

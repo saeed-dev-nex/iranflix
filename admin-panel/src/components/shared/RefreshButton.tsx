@@ -12,7 +12,7 @@ const RefreshButton: React.FC<RefreshButtonProps> = ({
   loading = false,
 }) => {
   return (
-    <Tooltip title='Refresh Data'>
+    <Tooltip title='بازخوانی داده‌ها'>
       <Button
         variant='outlined'
         onClick={onClick}

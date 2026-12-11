@@ -18,8 +18,8 @@ function stripSensitive(doc, ret) {
 
 const userSchema = new mongoose.Schema(
   {
-    username: { type: String, required: true, unique: true },
-    email: { type: String, required: true, unique: true },
+    username: { type: String, required: true, unique: true, trim: true, lowercase: true },
+    email: { type: String, required: true, unique: true, trim: true, lowercase: true },
     password: { type: String, select: false }, // Password is optional for Google/OTP users
 
     googleId: { type: String, unique: true, sparse: true },

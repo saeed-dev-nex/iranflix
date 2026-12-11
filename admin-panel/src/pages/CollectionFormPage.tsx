@@ -42,6 +42,8 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 
+import { toast, notifyError } from '../utils/notify';
+
 interface CollectionSearchItem {
   _id: string;
   title?: string;
@@ -185,9 +187,8 @@ const CollectionFormPage = () => {
           });
           setSelectedItems(collection.items.map((item: any) => item.contentId));
         })
-        .catch((err) => {
-          console.error(err);
-          alert('خطا در دریافت اطلاعات کالکشن');
+        .catch((_err) => {
+          toast.error('خطا در دریافت اطلاعات کالکشن');
         })
         .finally(() => setLoading(false));
     }
@@ -215,8 +216,7 @@ const CollectionFormPage = () => {
         }
         navigate('/collections');
       } catch (error: any) {
-        console.error(error);
-        alert(error.response?.data?.message || 'خطا در ذخیره سازی');
+        toast.error(error.response?.data?.message || 'خطا در ذخیره سازی');
       } finally {
         setLoading(false);
       }
@@ -233,7 +233,7 @@ const CollectionFormPage = () => {
       );
       setSearchResults(res.data.data);
     } catch (error) {
-      console.error(error);
+      notifyError(error);
     } finally {
       setSearchLoading(false);
     }

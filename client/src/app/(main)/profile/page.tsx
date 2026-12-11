@@ -94,7 +94,6 @@ export default function ProfilePage() {
             lastName: names.slice(1).join(' ') || '',
           }));
         } catch (err) {
-          console.error('Failed to load profile data', err);
         } finally {
           setLoading(false);
         }

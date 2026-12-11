@@ -19,6 +19,7 @@ import NewsTicker from '@/components/blog/NewsTicker';
 import Sidebar from '@/components/blog/Sidebar';
 import CommentSection from '@/components/comments/CommentSection';
 import Image from 'next/image';
+import toast from 'react-hot-toast';
 
 interface BlogPost {
   _id: string;
@@ -48,7 +49,7 @@ export default function BlogPostPage({
   const [post, setPost] = useState<BlogPost | null>(null);
   const [relatedPosts, setRelatedPosts] = useState<any[]>([]);
   const [videoStrip, setVideoStrip] = useState<any[]>([]);
-  const [breakingNews, setBreakingNews] = useState<string[]>([]);
+  const [breakingNews, setBreakingNews] = useState<{ title: string; id?: string }[]>([]);
   const [popularPosts, setPopularPosts] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -98,7 +99,12 @@ export default function BlogPostPage({
         const breakingRes = await axios.get(
           `${baseURL}/blog?isBreaking=true&limit=5`
         );
-        setBreakingNews(breakingRes.data.data.map((p: any) => p.title));
+        setBreakingNews(
+          breakingRes.data.data.map((p: any) => ({
+            title: p.title,
+            id: p.id || p._id,
+          }))
+        );
 
         // Fetch Popular Posts for Sidebar
         const popularRes = await axios.get(
@@ -111,8 +117,7 @@ export default function BlogPostPage({
         setCategories(categoriesRes.data.data);
 
         setLoading(false);
-      } catch (error) {
-        console.error('Error fetching blog post:', error);
+      } catch {
         setLoading(false);
       }
     };
@@ -121,6 +126,41 @@ export default function BlogPostPage({
       fetchData();
     }
   }, [id]);
+
+  const handleShare = async () => {
+    if (!post) return;
+    const url = window.location.href;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: post.title, url });
+      } else {
+        await navigator.clipboard.writeText(url);
+        toast.success('لینک مقاله کپی شد.');
+      }
+    } catch (err) {
+      // User dismissed the native share sheet — not an error.
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      try {
+        await navigator.clipboard.writeText(url);
+        toast.success('لینک مقاله کپی شد.');
+      } catch {
+        toast.error('اشتراک‌گذاری ممکن نشد.');
+      }
+    }
+  };
+
+  const handleShareTo = (network: 'facebook' | 'twitter' | 'telegram' | 'whatsapp') => {
+    if (!post) return;
+    const url = encodeURIComponent(window.location.href);
+    const title = encodeURIComponent(post.title);
+    const shareUrls = {
+      facebook: `https://www.facebook.com/sharer/sharer.php?u=${url}`,
+      twitter: `https://twitter.com/intent/tweet?url=${url}&text=${title}`,
+      telegram: `https://t.me/share/url?url=${url}&text=${title}`,
+      whatsapp: `https://wa.me/?text=${title}%20${url}`,
+    };
+    window.open(shareUrls[network], '_blank', 'noopener,noreferrer');
+  };
 
   if (loading) {
     return (
@@ -205,8 +245,8 @@ export default function BlogPostPage({
               {/* Featured Image */}
               <div className='relative aspect-video rounded-lg overflow-hidden mb-8 shadow-2xl'>
                 <Image
-                  src={post.image}
-                  alt={post.title}
+                  src={post.image || '/assets/images/placeholder.jpg'}
+                  alt={post.title || ''}
                   width={500}
                   height={500}
                   className='w-full h-full object-cover'
@@ -219,17 +259,45 @@ export default function BlogPostPage({
                   <FaShareAlt /> اشتراک‌گذاری:
                 </span>
                 <div className='flex gap-2'>
-                  <button className='w-8 h-8 rounded-full bg-[#3b5998] text-white flex items-center justify-center hover:opacity-80 transition'>
-                    <FaFacebookF />
+                  <button
+                    type='button'
+                    onClick={() => handleShareTo('facebook')}
+                    aria-label='اشتراک‌گذاری در فیسبوک'
+                    className='w-8 h-8 rounded-full bg-[#3b5998] text-white flex items-center justify-center hover:opacity-80 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]'
+                  >
+                    <FaFacebookF aria-hidden='true' />
                   </button>
-                  <button className='w-8 h-8 rounded-full bg-[#1da1f2] text-white flex items-center justify-center hover:opacity-80 transition'>
-                    <FaTwitter />
+                  <button
+                    type='button'
+                    onClick={() => handleShareTo('twitter')}
+                    aria-label='اشتراک‌گذاری در توییتر'
+                    className='w-8 h-8 rounded-full bg-[#1da1f2] text-white flex items-center justify-center hover:opacity-80 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]'
+                  >
+                    <FaTwitter aria-hidden='true' />
                   </button>
-                  <button className='w-8 h-8 rounded-full bg-[#0088cc] text-white flex items-center justify-center hover:opacity-80 transition'>
-                    <FaTelegramPlane />
+                  <button
+                    type='button'
+                    onClick={() => handleShareTo('telegram')}
+                    aria-label='اشتراک‌گذاری در تلگرام'
+                    className='w-8 h-8 rounded-full bg-[#0088cc] text-white flex items-center justify-center hover:opacity-80 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]'
+                  >
+                    <FaTelegramPlane aria-hidden='true' />
                   </button>
-                  <button className='w-8 h-8 rounded-full bg-[#25d366] text-white flex items-center justify-center hover:opacity-80 transition'>
-                    <FaWhatsapp />
+                  <button
+                    type='button'
+                    onClick={() => handleShareTo('whatsapp')}
+                    aria-label='اشتراک‌گذاری در واتس‌اپ'
+                    className='w-8 h-8 rounded-full bg-[#25d366] text-white flex items-center justify-center hover:opacity-80 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]'
+                  >
+                    <FaWhatsapp aria-hidden='true' />
+                  </button>
+                  <button
+                    type='button'
+                    onClick={handleShare}
+                    aria-label='اشتراک‌گذاری یا کپی لینک مقاله'
+                    className='w-8 h-8 rounded-full bg-[#444] text-white flex items-center justify-center hover:opacity-80 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]'
+                  >
+                    <FaShareAlt aria-hidden='true' />
                   </button>
                 </div>
               </div>
@@ -247,8 +315,8 @@ export default function BlogPostPage({
                   {post.tags.map((tag: string, index: number) => (
                     <Link
                       key={index}
-                      href='#'
-                      className='bg-[#222] text-gray-300 px-3 py-1 rounded text-sm hover:bg-[var(--primary)] hover:text-white transition'
+                      href={`/blog?tag=${encodeURIComponent(tag)}`}
+                      className='bg-[#222] text-gray-300 px-3 py-1 rounded text-sm hover:bg-[var(--primary)] hover:text-white transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]'
                     >
                       #{tag}
                     </Link>
@@ -271,8 +339,8 @@ export default function BlogPostPage({
                     >
                       <div className='h-40 overflow-hidden'>
                         <Image
-                          src={related.image}
-                          alt={related.title}
+                          src={related.image || '/assets/images/placeholder.jpg'}
+                          alt={related.title || ''}
                           width={250}
                           height={200}
                           className='w-full h-full object-cover group-hover:scale-110 transition duration-500'
@@ -280,7 +348,10 @@ export default function BlogPostPage({
                       </div>
                       <div className='p-4'>
                         <h4 className='text-white font-bold text-sm mb-2 line-clamp-2 group-hover:text-[var(--primary)] transition'>
-                          <Link href={`/blog/${related.id || related._id}`}>
+                          <Link
+                            href={`/blog/${related.id || related._id}`}
+                            className='rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]'
+                          >
                             {related.title}
                           </Link>
                         </h4>

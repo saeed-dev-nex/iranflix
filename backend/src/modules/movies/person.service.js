@@ -1,6 +1,7 @@
 import Person from './models/person.model.js';
 import aiService from '../../common/services/ai.service.js';
 import { getIO } from '../../common/services/socket.service.js';
+import logger from '../../common/utils/logger.js';
 
 // Rate Limit Configuration: 15 requests per minute
 // 60 seconds / 15 requests = 4 seconds per request
@@ -15,7 +16,7 @@ class PersonService {
    * @param {string} sourceName - Name of the movie/series for logging
    */
   async bulkTranslatePeople(personIds, sourceName) {
-    console.log(
+    logger.info(
       `🚀 Starting background translation for ${personIds.length} people in "${sourceName}"...`
     );
 
@@ -27,7 +28,7 @@ class PersonService {
       const io = getIO();
       io.to('admins').emit('translation_start', { total });
     } catch (e) {
-      console.warn('Socket not initialized, skipping emit');
+      logger.warn('Socket not initialized, skipping emit');
     }
 
     for (const [index, personId] of personIds.entries()) {
@@ -92,12 +93,12 @@ class PersonService {
 
         // Optional log every 5 people
         if (processedCount > 0 && processedCount % 5 === 0) {
-          console.log(
+          logger.info(
             `... Translated ${processedCount} people so far for "${sourceName}"`
           );
         }
       } catch (err) {
-        console.error(`❌ Error translating person ${personId}:`, err.message);
+        logger.error(`❌ Error translating person ${personId}:`, err.message);
         errorCount++;
       }
     }
@@ -113,7 +114,7 @@ class PersonService {
       /* ignore */
     }
 
-    console.log(
+    logger.info(
       `✅ Finished background translation for "${sourceName}". Processed: ${processedCount}. Errors: ${errorCount}.`
     );
   }

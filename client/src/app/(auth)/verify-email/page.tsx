@@ -4,6 +4,7 @@ import { useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import api from "@/lib/axios";
 import { FaKey } from "react-icons/fa";
+import { faErrorMessage } from "../_shared";
 
 function VerifyEmailContent() {
   const router = useRouter();
@@ -17,8 +18,14 @@ function VerifyEmailContent() {
 
   const handleVerify = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
     setError("");
+
+    if (!/^\d{4,8}$/.test(otp)) {
+      setError("کد تایید باید فقط شامل رقم باشد.");
+      return;
+    }
+
+    setLoading(true);
 
     try {
       const res = await api.post("/auth/verify-email", {
@@ -32,10 +39,8 @@ function VerifyEmailContent() {
           router.push("/login");
         }, 2000);
       }
-    } catch (err: any) {
-      setError(
-        err.response?.data?.message || err.message || "Verification failed"
-      );
+    } catch (err: unknown) {
+      setError(faErrorMessage(err, "تایید ایمیل ناموفق بود. دوباره تلاش کنید."));
     } finally {
       setLoading(false);
     }
@@ -65,16 +70,23 @@ function VerifyEmailContent() {
         </div>
       )}
 
-      <form onSubmit={handleVerify} className="space-y-4">
+      <form onSubmit={handleVerify} noValidate className="space-y-4">
         <div>
           <label className="block text-gray-400 mb-1 text-sm">کد تایید</label>
           <div className="relative">
             <FaKey className="absolute right-3 top-3 text-gray-500" />
             <input
               type="text"
+              name="otp"
+              autoComplete="one-time-code"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              maxLength={8}
+              dir="ltr"
               value={otp}
-              onChange={(e) => setOtp(e.target.value)}
-              className="w-full bg-[#141414] border border-gray-700 rounded p-2 pr-10 text-white focus:border-[var(--primary)] outline-none transition"
+              onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
+              disabled={loading}
+              className="w-full bg-[#141414] border border-gray-700 rounded p-2 pr-10 text-white text-left focus:border-[var(--primary)] outline-none transition disabled:opacity-50"
               placeholder="123456"
               required
             />
@@ -84,7 +96,7 @@ function VerifyEmailContent() {
         <button
           type="submit"
           disabled={loading}
-          className="w-full bg-[var(--primary)] hover:bg-red-700 text-white font-bold py-2 rounded transition duration-300"
+          className="w-full bg-[var(--primary)] hover:bg-red-700 text-white font-bold py-2 rounded transition duration-300 disabled:opacity-50"
         >
           {loading ? "لطفا صبر کنید..." : "تایید و ورود"}
         </button>
@@ -101,7 +113,7 @@ export default function VerifyEmailPage() {
         backgroundImage: `linear-gradient(rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0.6)), url('/assets/images/login-bg.jpg')`,
       }}
     >
-      <Suspense fallback={<div className="text-white">Loading...</div>}>
+      <Suspense fallback={<div className="text-white">در حال بارگذاری...</div>}>
         <VerifyEmailContent />
       </Suspense>
     </div>

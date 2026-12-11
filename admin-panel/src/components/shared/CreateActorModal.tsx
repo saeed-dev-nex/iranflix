@@ -12,11 +12,13 @@ import {
 } from '@mui/material';
 import axios from '../../config/axios';
 import AITranslateButton from './AITranslateButton';
-import ImageUploader from './ImageUploader';
+import ImageUpload from './ImageUpload';
 import { useFormik } from 'formik';
 import * as yup from 'yup';
 import ConfirmModal from './ConfirmModal';
 import type { Actor } from '../../types/person';
+
+import { notifyError } from '../../utils/notify';
 
 interface CreateActorModalProps {
   open: boolean;
@@ -70,7 +72,7 @@ const CreateActorModal = ({
         onClose();
         formik.resetForm();
       } catch (error) {
-        console.error(error);
+        notifyError(error);
         setConfirmModal({
           open: true,
           title: 'خطا',
@@ -121,10 +123,10 @@ const CreateActorModal = ({
               value={formik.values.original_name}
               onChange={formik.handleChange}
             />
-            <ImageUploader
+            <ImageUpload
+              label='تصویر بازیگر'
               value={formik.values.profile_path}
               onChange={(url) => formik.setFieldValue('profile_path', url)}
-              aspectRatio='2/3'
             />
             <TextField
               fullWidth

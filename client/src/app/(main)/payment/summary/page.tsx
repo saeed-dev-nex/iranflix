@@ -48,7 +48,6 @@ export default function CheckoutSummaryPage() {
           }
         }
       } catch (err) {
-        console.error(err);
       } finally {
         setLoading(false);
       }
@@ -93,13 +92,11 @@ export default function CheckoutSummaryPage() {
   const handlePayment = async () => {
     if (!MOCK_PAYMENT_ENABLED) return; // gateway not active yet (C2)
     if (!session) {
-      console.warn('No session available, redirecting to login');
       return router.push('/login');
     }
 
     // Validate accessToken exists
     if (!session.user?.accessToken) {
-      console.error('Access token is missing from session');
       alert('خطا: توکن احراز هویت یافت نشد. لطفا دوباره وارد شوید.');
       router.push('/login');
       return;
@@ -119,7 +116,6 @@ export default function CheckoutSummaryPage() {
       // Success
       router.push('/profile?payment=success');
     } catch (err: any) {
-      console.error('Payment Error', err);
       alert(
         'پرداخت ناموفق بود: ' + (err.response?.data?.message || 'خطای ناشناخته')
       );

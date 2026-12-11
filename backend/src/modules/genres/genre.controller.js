@@ -1,5 +1,6 @@
 import Genre from "./genre.model.js";
 import AppError from "../../common/utils/AppError.js";
+import { pickSchemaFields } from "../../common/utils/security.js";
 
 // @desc    Get all genres
 // @route   GET /api/genres
@@ -67,7 +68,7 @@ export const createGenre = async (req, res, next) => {
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/(^-|-$)+/g, "");
     }
-    const genre = await Genre.create(req.body);
+    const genre = await Genre.create(pickSchemaFields(Genre, req.body));
 
     res.status(201).json({
       success: true,
@@ -90,7 +91,7 @@ export const updateGenre = async (req, res, next) => {
         .replace(/(^-|-$)+/g, "");
     }
 
-    const genre = await Genre.findByIdAndUpdate(req.params.id, req.body, {
+    const genre = await Genre.findByIdAndUpdate(req.params.id, pickSchemaFields(Genre, req.body), {
       new: true,
       runValidators: true,
     });

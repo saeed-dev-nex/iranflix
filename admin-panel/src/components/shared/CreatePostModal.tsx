@@ -11,6 +11,8 @@ import {
 } from "@mui/material";
 import axios from "../../config/axios";
 
+import { toast } from '../../utils/notify';
+
 interface CreatePostModalProps {
   open: boolean;
   onClose: () => void;
@@ -41,10 +43,9 @@ const CreatePostModal = ({
       onSuccess();
       onClose();
       setFormData({ title: "", content: "", category: "news", image: "" });
-      alert("پست با موفقیت ایجاد شد");
+      toast.success("پست با موفقیت ایجاد شد");
     } catch (error) {
-      console.error(error);
-      alert("خطا در ایجاد پست");
+      toast.error("خطا در ایجاد پست");
     } finally {
       setLoading(false);
     }

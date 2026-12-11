@@ -39,4 +39,8 @@ chatSchema.pre(/^find/, function (next) {
 
 const Chat = mongoose.model("Chat", chatSchema);
 
+chatSchema.index({ sender: 1, receiver: 1, createdAt: 1 });
+
+chatSchema.index({ receiver: 1, seenBy: 1 });
+
 export default Chat;

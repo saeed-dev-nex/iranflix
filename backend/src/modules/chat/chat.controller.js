@@ -4,6 +4,7 @@ import AppError from "../../common/utils/AppError.js";
 import User from "../auth/user.model.js";
 
 import { getIO } from "../../common/services/socket.service.js";
+import logger from '../../common/utils/logger.js';
 
 // @desc    Send a message (Admin/SuperAdmin)
 // @route   POST /api/chat
@@ -11,6 +12,12 @@ import { getIO } from "../../common/services/socket.service.js";
 export const sendMessage = async (req, res, next) => {
   try {
     const { message, receiver } = req.body;
+    if (typeof message !== 'string' || !message.trim()) {
+      return next(new AppError('متن پیام الزامی است', 400));
+    }
+    if (message.length > 2000) {
+      return next(new AppError('متن پیام بیش از حد طولانی است', 400));
+    }
     let receiverId = receiver;
 
     // If sender is admin, receiver defaults to SuperAdmin
@@ -24,6 +31,14 @@ export const sendMessage = async (req, res, next) => {
     if (!receiverId) {
       return next(new AppError("Receiver not found", 404));
     }
+
+    // Receiver must exist and be an admin-side account (chat is
+    // admin-only); superadmin cannot message arbitrary user IDs.
+    const receiverUser = await User.findById(receiverId).select('role');
+    if (!receiverUser || receiverUser.role === 'user') {
+      return next(new AppError("Receiver not found", 404));
+    }
+    receiverId = receiverUser._id;
 
     const chat = await Chat.create({
       sender: req.user.id,
@@ -40,7 +55,7 @@ export const sendMessage = async (req, res, next) => {
       io.to(receiverId.toString()).emit("new_message", chat);
       // Optional: Emit to sender too if needed for multi-tab sync
     } catch (err) {
-      console.error("Socket emit failed:", err);
+      logger.error("Socket emit failed:", err);
     }
 
     res.status(201).json({
@@ -109,11 +124,11 @@ export const getMessages = async (req, res, next) => {
 // @access  Admin, SuperAdmin
 export const markAsSeen = async (req, res, next) => {
   try {
-    // Add user to seenBy array for all messages where user is not present
-    await Chat.updateMany(
-      { seenBy: { $ne: req.user.id } },
-      { $addToSet: { seenBy: req.user.id } }
-    );
+    // Only messages addressed to the caller, optionally scoped to one
+    // conversation partner (?userId=). Never marks other people's mail.
+    const filter = { receiver: req.user.id, seenBy: { $ne: req.user.id } };
+    if (req.query.userId) filter.sender = req.query.userId;
+    await Chat.updateMany(filter, { $addToSet: { seenBy: req.user.id } });
 
     res.status(200).json({
       success: true,

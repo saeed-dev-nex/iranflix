@@ -22,6 +22,9 @@ import axios from '../config/axios';
 import ConfirmModal from '../components/shared/ConfirmModal';
 import RefreshButton from '../components/shared/RefreshButton';
 
+import { notifyError } from '../utils/notify';
+import ListSearchPagination, { usePagedList } from '../components/shared/ListSearchPagination';
+
 interface Request {
   _id: string;
   user: { name: string; username: string; email: string };
@@ -57,7 +60,7 @@ const RequestsPage = () => {
       const res = await axios.get('/requests');
       setRequests(res.data.data);
     } catch (error) {
-      console.error(error);
+      notifyError(error);
     } finally {
       setLoading(false);
     }
@@ -79,7 +82,7 @@ const RequestsPage = () => {
       setSelectedReq(null);
       setAdminResponse('');
     } catch (error) {
-      console.error(error);
+      notifyError(error);
       setConfirmModal({
         open: true,
         title: 'خطا',
@@ -105,7 +108,7 @@ const RequestsPage = () => {
           fetchRequests();
           setConfirmModal((prev) => ({ ...prev, open: false }));
         } catch (error) {
-          console.error(error);
+          notifyError(error);
           setConfirmModal({
             open: true,
             title: 'خطا',
@@ -124,6 +127,7 @@ const RequestsPage = () => {
   const filteredRequests = requests.filter((req) =>
     filterStatus === 'all' ? true : req.status === filterStatus
   );
+  const pagedList = usePagedList(filteredRequests, (r) => `${r.title ?? ''} ${r.user?.username ?? ''} ${r.status ?? ''}`);
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -183,6 +187,13 @@ const RequestsPage = () => {
         </TextField>
       </Box>
 
+      <ListSearchPagination
+        query={pagedList.query}
+        onQueryChange={pagedList.setQuery}
+        page={pagedList.page}
+        totalPages={pagedList.totalPages}
+        onPageChange={pagedList.setPage}
+      />
       <TableContainer component={Paper} sx={{ borderRadius: 4 }}>
         <Table>
           <TableHead>
@@ -197,7 +208,7 @@ const RequestsPage = () => {
             </TableRow>
           </TableHead>
           <TableBody>
-            {filteredRequests.map((req) => (
+            {pagedList.paged.map((req) => (
               <React.Fragment key={req._id}>
                 <TableRow>
                   <TableCell>
@@ -238,7 +249,7 @@ const RequestsPage = () => {
                   </TableCell>
                   <TableCell align='center'>
                     <Stack direction='row' spacing={1} justifyContent='center'>
-                      <IconButton
+                      <IconButton aria-label='مشاهده'
                         color='primary'
                         onClick={() => {
                           setSelectedReq(
@@ -250,7 +261,7 @@ const RequestsPage = () => {
                       >
                         <Eye />
                       </IconButton>
-                      <IconButton
+                      <IconButton aria-label='حذف'
                         color='error'
                         onClick={() => handleDelete(req._id)}
                         title='حذف'

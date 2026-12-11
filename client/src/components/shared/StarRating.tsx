@@ -48,7 +48,6 @@ const StarRating: React.FC<StarRatingProps> = ({
         setRating(data.rating);
       }
     } catch (err) {
-      console.error('Error fetching user rating', err);
     }
   };
 

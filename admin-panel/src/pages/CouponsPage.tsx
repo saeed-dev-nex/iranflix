@@ -27,19 +27,25 @@ import { useFormik } from 'formik';
 import * as Yup from 'yup';
 import JalaliDatePicker from '../components/shared/JalaliDatePicker';
 import RefreshButton from '../components/shared/RefreshButton';
+import ConfirmModal from '../components/shared/ConfirmModal';
 import type { Coupon, SubscriptionPlan } from '../types';
+
+import { notifyError } from '../utils/notify';
+import ListSearchPagination, { usePagedList } from '../components/shared/ListSearchPagination';
 
 const CouponsPage = () => {
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
   const [open, setOpen] = useState(false);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const pagedList = usePagedList(coupons, (c) => `${c.code} ${c.description ?? ''}`);
 
   const fetchCoupons = async () => {
     try {
       const { data } = await api.get('/admin/coupons');
       setCoupons(data.data);
     } catch (err) {
-      console.error(err);
+      notifyError(err);
     }
   };
 
@@ -48,7 +54,7 @@ const CouponsPage = () => {
       const { data } = await api.get('/admin/plans');
       setPlans(data.data);
     } catch (err) {
-      console.error(err);
+      notifyError(err);
     }
   };
 
@@ -57,10 +63,16 @@ const CouponsPage = () => {
     fetchPlans();
   }, []);
 
-  const handleDelete = async (id: string) => {
-    if (window.confirm('آیا از حذف این کوپن مطمئن هستید؟')) {
-      await api.delete(`/admin/coupons/${id}`);
+  const handleDelete = (id: string) => setDeleteId(id);
+
+  const confirmDelete = async () => {
+    if (!deleteId) return;
+    try {
+      await api.delete(`/admin/coupons/${deleteId}`);
+      setDeleteId(null);
       fetchCoupons();
+    } catch (err) {
+      notifyError(err);
     }
   };
 
@@ -85,7 +97,7 @@ const CouponsPage = () => {
         setOpen(false);
         fetchCoupons();
       } catch (err) {
-        console.error(err);
+        notifyError(err);
       }
     },
   });
@@ -112,6 +124,13 @@ const CouponsPage = () => {
         </Button>
       </Box>
 
+      <ListSearchPagination
+        query={pagedList.query}
+        onQueryChange={pagedList.setQuery}
+        page={pagedList.page}
+        totalPages={pagedList.totalPages}
+        onPageChange={pagedList.setPage}
+      />
       <TableContainer component={Paper}>
         <Table>
           <TableHead>
@@ -126,7 +145,7 @@ const CouponsPage = () => {
             </TableRow>
           </TableHead>
           <TableBody>
-            {coupons.map((coupon) => (
+            {pagedList.paged.map((coupon) => (
               <TableRow key={coupon._id}>
                 <TableCell>
                   <Typography fontWeight='bold'>{coupon.code}</Typography>
@@ -314,6 +333,15 @@ const CouponsPage = () => {
           </Button>
         </DialogActions>
       </Dialog>
+      <ConfirmModal
+        open={!!deleteId}
+        onClose={() => setDeleteId(null)}
+        onConfirm={confirmDelete}
+        title='حذف کوپن'
+        message='آیا از حذف این کوپن مطمئن هستید؟'
+        confirmText='حذف'
+        type='error'
+      />
     </Box>
   );
 };

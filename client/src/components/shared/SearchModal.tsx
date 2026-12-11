@@ -53,59 +53,71 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
       ]);
       if (genresRes.success) setGenres(genresRes.data);
       if (yearsRes.success) setYears(yearsRes.data);
-    } catch (error) {
-      console.error('Error fetching filters:', error);
+    } catch {
+      // Filters are optional; search still works without them.
     }
   };
 
+  // Race guard: each search gets a sequence number; a slow earlier
+  // response resolving after a newer one is ignored instead of
+  // overwriting the current results. (lib/api takes no AbortSignal, so
+  // this is the cancellation equivalent at the UI layer.)
+  const searchSeqRef = useRef(0);
+
   useEffect(() => {
     const delayDebounceFn = setTimeout(() => {
-      if (query.length >= 3) {
-        performSearch();
+      if (query.trim().length >= 2) {
+        void performSearch();
       } else {
+        searchSeqRef.current += 1; // invalidate any in-flight search
         setResults({ movies: [], series: [], persons: [] });
+        setLoading(false);
       }
     }, 500);
 
     return () => clearTimeout(delayDebounceFn);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, activeTab, selectedGenre, selectedYear]);
 
   const performSearch = async () => {
+    const seq = ++searchSeqRef.current;
     setLoading(true);
     try {
       const searchParams: any = { search: query, limit: 6 };
       if (selectedGenre) searchParams.genreId = selectedGenre;
       if (selectedYear) searchParams.year = selectedYear;
 
-      let moviesData: Movie[] = [];
-      let seriesData: Movie[] = [];
-      let personsData: Person[] = [];
+      // Movies / series / persons are independent — fetch in parallel.
+      const [moviesData, seriesData, personsData] = await Promise.all([
+        activeTab === 'all' || activeTab === 'movie'
+          ? getMovies({ ...searchParams, type: 'movie' })
+              .then((res) => res.data || [])
+              .catch((): Movie[] => [])
+          : Promise.resolve<Movie[]>([]),
+        activeTab === 'all' || activeTab === 'series'
+          ? getMovies({ ...searchParams, type: 'series' })
+              .then((res) => res.data || [])
+              .catch((): Movie[] => [])
+          : Promise.resolve<Movie[]>([]),
+        activeTab === 'all' || activeTab === 'person'
+          ? // Persons don't usually have genre/year filters, so we only pass search
+            getPersons(1, 6, query)
+              .then((res) => res.data || [])
+              .catch((): Person[] => [])
+          : Promise.resolve<Person[]>([]),
+      ]);
 
-      if (activeTab === 'all' || activeTab === 'movie') {
-        const res = await getMovies({ ...searchParams, type: 'movie' });
-        moviesData = res.data || [];
-      }
-
-      if (activeTab === 'all' || activeTab === 'series') {
-        const res = await getMovies({ ...searchParams, type: 'series' });
-        seriesData = res.data || [];
-      }
-
-      if (activeTab === 'all' || activeTab === 'person') {
-        // Persons don't usually have genre/year filters, so we only pass search
-        const res = await getPersons(1, 6, query);
-        personsData = res.data || [];
-      }
-
+      if (seq !== searchSeqRef.current) return; // stale response
       setResults({
         movies: moviesData,
         series: seriesData,
         persons: personsData,
       });
-    } catch (error) {
-      console.error('Search failed:', error);
+    } catch {
+      if (seq !== searchSeqRef.current) return;
+      setResults({ movies: [], series: [], persons: [] });
     } finally {
-      setLoading(false);
+      if (seq === searchSeqRef.current) setLoading(false);
     }
   };
 
@@ -332,7 +344,7 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
 
           {/* No Results */}
           {!loading &&
-            query.length >= 3 &&
+            query.trim().length >= 2 &&
             results.movies.length === 0 &&
             results.series.length === 0 &&
             results.persons.length === 0 && (
@@ -341,9 +353,9 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
               </div>
             )}
 
-          {!loading && query.length < 3 && query.length > 0 && (
+          {!loading && query.trim().length < 2 && query.length > 0 && (
             <div className='text-center text-gray-400 text-lg mt-12'>
-              برای جستجو حداقل ۳ حرف وارد کنید...
+              برای جستجو حداقل ۲ حرف وارد کنید...
             </div>
           )}
         </div>

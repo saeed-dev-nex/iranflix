@@ -3,6 +3,7 @@ import Movie from '../../modules/movies/models/movie.model.js';
 import Genre from '../../modules/genres/genre.model.js';
 import Person from '../../modules/movies/models/person.model.js';
 import TVSeries from '../../modules/movies/models/tvSeries.model.js';
+import logger from '../utils/logger.js';
 
 class RecommendationService {
   constructor() {
@@ -105,7 +106,7 @@ class RecommendationService {
             }
           }
         } catch (aiError) {
-          console.warn(
+          logger.warn(
             'AI Ranking failed, falling back to db score:',
             aiError.message
           );
@@ -132,7 +133,7 @@ class RecommendationService {
       this.cache.set(cacheKey, { timestamp: Date.now(), data: finalData });
       return finalData;
     } catch (err) {
-      console.error('Recommendation Error:', err);
+      logger.error('Recommendation Error:', err);
       // Fail safely to popular content
       return this.getPopularContent(limit, type);
     }

@@ -44,6 +44,8 @@ import ConfirmModal from '../components/shared/ConfirmModal';
 import RefreshButton from '../components/shared/RefreshButton';
 import axios from '../config/axios';
 
+import { toast, notifyError } from '../utils/notify';
+
 const BlogPage = () => {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
@@ -74,7 +76,7 @@ const BlogPage = () => {
         const res = await axios.get('/blog/categories');
         setCategories(res.data.data);
       } catch (err) {
-        console.error('Error fetching categories:', err);
+        notifyError(err);
       }
     };
     fetchCategories();
@@ -127,13 +129,11 @@ const BlogPage = () => {
       type: 'error',
       onConfirm: async () => {
         setActionLoading(true);
-        // @ts-ignore
         const resultAction = await dispatch(
           deletePost({ id, force: permanent })
         );
         if (deletePost.rejected.match(resultAction)) {
-          // @ts-ignore
-          alert('خطا: ' + (resultAction.payload || resultAction.error.message));
+            toast.error('خطا: ' + (resultAction.payload || resultAction.error.message));
         } else {
           setConfirmModal((prev) => ({ ...prev, open: false }));
         }
@@ -342,7 +342,7 @@ const BlogPage = () => {
                         >
                           <ArrowCounterClockwise />
                         </IconButton>
-                        <IconButton
+                        <IconButton aria-label='حذف'
                           color='error'
                           onClick={() => handleDelete(post._id, true)}
                           title='حذف دائمی'
@@ -352,14 +352,14 @@ const BlogPage = () => {
                       </>
                     ) : (
                       <>
-                        <IconButton
+                        <IconButton aria-label='ویرایش'
                           sx={{ color: '#00F0FF' }}
                           onClick={() => navigate(`/blog/${post._id}/edit`)}
                           title='ویرایش'
                         >
                           <PencilSimple />
                         </IconButton>
-                        <IconButton
+                        <IconButton aria-label='حذف'
                           sx={{ color: '#FF1744' }}
                           onClick={() => handleDelete(post._id)}
                           title='حذف'
@@ -369,7 +369,7 @@ const BlogPage = () => {
                       </>
                     )}
                   </Box>
-                  <IconButton title='مشاهده'>
+                  <IconButton aria-label='مشاهده' title='مشاهده'>
                     <Eye />
                   </IconButton>
                 </Box>
@@ -427,7 +427,7 @@ const BlogPage = () => {
                         >
                           <ArrowCounterClockwise />
                         </IconButton>
-                        <IconButton
+                        <IconButton aria-label='حذف'
                           color='error'
                           onClick={() => handleDelete(post._id, true)}
                           title='حذف دائمی'
@@ -437,14 +437,14 @@ const BlogPage = () => {
                       </>
                     ) : (
                       <>
-                        <IconButton
+                        <IconButton aria-label='ویرایش'
                           sx={{ color: '#00F0FF' }}
                           onClick={() => navigate(`/blog/${post._id}/edit`)}
                           title='ویرایش'
                         >
                           <PencilSimple />
                         </IconButton>
-                        <IconButton
+                        <IconButton aria-label='حذف'
                           sx={{ color: '#FF1744' }}
                           onClick={() => handleDelete(post._id)}
                           title='حذف'

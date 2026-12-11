@@ -38,6 +38,8 @@ import CustomMediaListItem from '../components/shared/CustomMediaListItem';
 import CustomCardContent from '../components/shared/CustomMediaCard';
 import RefreshButton from '../components/shared/RefreshButton';
 
+import { toast } from '../utils/notify';
+
 const SeriesPage = () => {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
@@ -115,13 +117,11 @@ const SeriesPage = () => {
       type: isArchived ? 'error' : 'warning',
       onConfirm: async () => {
         setActionLoading(true);
-        // @ts-ignore
         const resultAction = await dispatch(
           deleteSeries({ id, force: isArchived })
         );
         if (deleteSeries.rejected.match(resultAction)) {
-          // @ts-ignore
-          alert('خطا: ' + (resultAction.payload || resultAction.error.message));
+            toast.error('خطا: ' + (resultAction.payload || resultAction.error.message));
         } else {
           setConfirmModal((prev) => ({ ...prev, open: false }));
         }

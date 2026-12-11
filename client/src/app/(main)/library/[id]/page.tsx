@@ -8,6 +8,8 @@ import { getPlaylist, removeItemFromPlaylist } from '@/lib/api';
 import { FaTrash, FaPlay, FaArrowRight } from 'react-icons/fa';
 import Link from 'next/link';
 import Image from 'next/image';
+import toast from 'react-hot-toast';
+import { useUIStore } from '@/store/uiStore';
 
 export default function PlaylistDetailsPage() {
   const { id } = useParams<{ id: string }>();
@@ -15,6 +17,7 @@ export default function PlaylistDetailsPage() {
   const { data: session, status } = useSession();
   const [playlist, setPlaylist] = useState<Playlist | null>(null);
   const [loading, setLoading] = useState(true);
+  const showAlert = useUIStore((state) => state.showAlert);
 
   useEffect(() => {
     if (status === 'unauthenticated') {
@@ -31,29 +34,38 @@ export default function PlaylistDetailsPage() {
       if (res.success) {
         setPlaylist(res.data);
       }
-    } catch (err) {
-      console.error(err);
+    } catch {
+      toast.error('بارگذاری لیست پخش ممکن نشد.');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleRemoveItem = async (contentId: string) => {
-    if (!confirm('آیا از حذف این آیتم اطمینان دارید؟') || !session || !id)
-      return;
-    try {
-      await removeItemFromPlaylist(id, contentId, session.user.accessToken);
-      if (playlist) {
-        setPlaylist({
-          ...playlist,
-          items: playlist.items.filter(
-            (item: PlaylistItem) => (item.contentId._id || item.contentId) !== contentId
-          ),
-        });
+  const handleRemoveItem = (contentId: string) => {
+    if (!session || !id) return;
+    showAlert(
+      'حذف از لیست',
+      'آیا از حذف این آیتم اطمینان دارید؟',
+      'warning',
+      async () => {
+        try {
+          await removeItemFromPlaylist(id, contentId, session.user.accessToken);
+          setPlaylist((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  items: prev.items.filter(
+                    (item: PlaylistItem) =>
+                      (item.contentId._id || item.contentId) !== contentId
+                  ),
+                }
+              : prev
+          );
+        } catch {
+          toast.error('حذف آیتم ممکن نشد.');
+        }
       }
-    } catch (err) {
-      console.error('Failed to remove item', err);
-    }
+    );
   };
 
   if (status === 'loading' || loading) {
@@ -108,7 +120,7 @@ export default function PlaylistDetailsPage() {
             const content = item.contentId || {};
             const imagePath = content.poster_path
               ? `${content.poster_path}`
-              : '/placeholder.jpg';
+              : '/assets/images/placeholder.jpg';
             const title = content.title || content.name || 'عنوان نامشخص';
             const link =
               content.type === 'series' || item.contentType === 'TVSeries'
@@ -131,16 +143,18 @@ export default function PlaylistDetailsPage() {
                   <div className='absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition flex items-center justify-center gap-4'>
                     <Link
                       href={link}
-                      className='bg-[var(--primary)] text-white p-3 rounded-full hover:scale-110 transition'
+                      aria-label={`مشاهده ${title}`}
+                      className='bg-[var(--primary)] text-white p-3 rounded-full hover:scale-110 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]'
                     >
-                      <FaPlay />
+                      <FaPlay aria-hidden='true' />
                     </Link>
                     <button
                       onClick={() => handleRemoveItem(content._id)}
-                      className='bg-white/20 text-red-500 p-3 rounded-full hover:bg-white/30 transition'
+                      className='bg-white/20 text-red-500 p-3 rounded-full hover:bg-white/30 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]'
                       title='حذف از لیست'
+                      aria-label={`حذف ${title} از لیست`}
                     >
-                      <FaTrash />
+                      <FaTrash aria-hidden='true' />
                     </button>
                   </div>
                 </div>

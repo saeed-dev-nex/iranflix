@@ -12,6 +12,7 @@ import Company from './models/Company.model.js';
 import TVSeries from './models/tvSeries.model.js';
 import Episode from './models/episode.model.js';
 import slugify from 'slugify';
+import logger from '../../common/utils/logger.js';
 
 class TmdbService {
   constructor() {
@@ -47,7 +48,7 @@ class TmdbService {
       });
       return response.data;
     } catch (error) {
-      console.warn(`⚠️ Could not fetch details for person ID ${personId}`);
+      logger.warn(`⚠️ Could not fetch details for person ID ${personId}`);
       return null;
     }
   }
@@ -243,7 +244,7 @@ class TmdbService {
         percentage: 5,
         message: 'در حال دریافت اطلاعات از TMDB...',
       });
-    console.log(`🎬 Fetching data for TMDB ID: ${tmdbId} (Dual Language)...`);
+    logger.info(`🎬 Fetching data for TMDB ID: ${tmdbId} (Dual Language)...`);
 
     // 1. ارسال دو درخواست موازی
     const farsiRequest = this._fetchFromTMDB(`/movie/${tmdbId}`, {
@@ -259,7 +260,7 @@ class TmdbService {
 
     if (onProgress)
       onProgress({ percentage: 30, message: 'در حال آپلود تصاویر...' });
-    console.log('☁️ Uploading assets...');
+    logger.info('☁️ Uploading assets...');
     const [posterUrl, backdropUrl] = await Promise.all([
       imageService.uploadFromUrl(rawEn.poster_path, this.FOLDERS.MOVIES_POSTER),
       imageService.uploadFromUrl(
@@ -280,7 +281,7 @@ class TmdbService {
         percentage: 50,
         message: 'در حال پردازش روابط (بازیگران و ...)...',
       });
-    console.log('🔄 Processing relationships...');
+    logger.info('🔄 Processing relationships...');
     const [genreIds, castRefs, crewRefs, companyIds] = await Promise.all([
       this._processGenres(rawEn.genres),
       this._processPeople(rawEn.credits.cast, 'cast', autoTranslate),
@@ -406,7 +407,7 @@ class TmdbService {
         percentage: 5,
         message: 'در حال دریافت اطلاعات پایه سریال...',
       });
-    console.log(`📺 Fetching TV Series ID: ${tmdbId} (Dual Language)...`);
+    logger.info(`📺 Fetching TV Series ID: ${tmdbId} (Dual Language)...`);
 
     const [rawFa, rawEn] = await Promise.all([
       this._fetchFromTMDB(`/tv/${tmdbId}`, { language: this.langFa }),
@@ -418,7 +419,7 @@ class TmdbService {
 
     if (onProgress)
       onProgress({ percentage: 15, message: 'در حال آپلود تصاویر...' });
-    console.log('☁️ Uploading Series Assets...');
+    logger.info('☁️ Uploading Series Assets...');
     const [posterUrl, backdropUrl] = await Promise.all([
       imageService.uploadFromUrl(rawEn.poster_path, this.FOLDERS.SERIES_POSTER),
       imageService.uploadFromUrl(
@@ -530,7 +531,7 @@ class TmdbService {
         percentage: 35,
         message: `دریافت اپیزودهای ${rawEn.number_of_seasons} فصل...`,
       });
-    console.log(
+    logger.info(
       `📥 Fetching Episodes for ${rawEn.number_of_seasons} Seasons...`
     );
 
@@ -547,7 +548,7 @@ class TmdbService {
           message: `دریافت فصل ${season.season_number}...`,
         });
       }
-      console.log(`   > Processing Season ${season.season_number}...`);
+      logger.info(`   > Processing Season ${season.season_number}...`);
       const seasonDetails = await this._fetchSeasonDetails(
         tmdbId,
         season.season_number

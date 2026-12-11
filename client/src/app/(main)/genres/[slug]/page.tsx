@@ -43,7 +43,6 @@ export default function GenrePage() {
           if (moviesRes.success) setMovies(moviesRes.data);
         }
       } catch (error) {
-        console.error(error);
       } finally {
         setLoading(false);
       }

@@ -21,6 +21,8 @@ import TagsCard from '../components/blog/TagsCard';
 import CoverImageCard from '../components/blog/CoverImageCard';
 import AdminAssignmentCard from '../components/blog/AdminAssignmentCard';
 
+import { toast } from '../utils/notify';
+
 const validationSchema = yup.object({
   title: yup.string().required('عنوان مقاله الزامی است'),
   content: yup.string().required('محتوای مقاله الزامی است'),
@@ -86,9 +88,8 @@ const BlogEditorPage = () => {
             image: post.image || '',
           });
         })
-        .catch((err) => {
-          console.error(err);
-          alert('خطا در دریافت مقاله');
+        .catch((_err) => {
+          toast.error('خطا در دریافت مقاله');
         })
         .finally(() => setLoading(false));
     }
@@ -149,9 +150,8 @@ const BlogEditorPage = () => {
         }
         navigate('/blog');
       } catch (error: any) {
-        console.error(error);
         const errorMsg = error.response?.data?.message || 'خطا در ذخیره سازی';
-        alert(errorMsg);
+        toast.error(errorMsg);
       } finally {
         setLoading(false);
       }

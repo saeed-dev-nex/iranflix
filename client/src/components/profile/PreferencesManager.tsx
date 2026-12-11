@@ -64,7 +64,6 @@ const PreferencesManager: React.FC<PreferencesManagerProps> = ({ token }) => {
           setOptions(optionsRes.data.data);
         }
       } catch (err) {
-        console.error('Failed to fetch preferences', err);
       } finally {
         setLoading(false);
       }
@@ -91,7 +90,6 @@ const PreferencesManager: React.FC<PreferencesManagerProps> = ({ token }) => {
           setActorResults(res.data.data);
         }
       } catch (err) {
-        console.error('Actor search failed', err);
       } finally {
         setSearchLoading(false);
       }

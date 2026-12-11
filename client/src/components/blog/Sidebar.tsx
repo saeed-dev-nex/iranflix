@@ -1,13 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import {
-  FaFacebookF,
-  FaTwitter,
-  FaInstagram,
-  FaTelegramPlane,
-  FaSearch,
-} from 'react-icons/fa';
+import { FaSearch } from 'react-icons/fa';
 import axios from 'axios';
 import Image from 'next/image';
 
@@ -21,7 +15,6 @@ export default function Sidebar({
   const [searchQuery, setSearchQuery] = useState('');
   const [showAllCategories, setShowAllCategories] = useState(false);
   const [ads, setAds] = useState<any[]>([]);
-  console.log(ads);
 
   const router = useRouter();
 
@@ -39,8 +32,8 @@ export default function Sidebar({
           // For now, take first 2.
           setAds(res.data.data.slice(0, 2));
         }
-      } catch (err) {
-        console.error('Failed to load ads', err);
+      } catch {
+        // Ads are optional; the placeholder widget below covers failures.
       }
     };
     fetchAds();
@@ -62,46 +55,14 @@ export default function Sidebar({
         <div className='relative'>
           <input
             type='text'
+            aria-label='جستجو در مطالب وبلاگ'
             placeholder='جستجو در مطالب...'
-            className='w-full bg-[#222] text-white border border-gray-700 rounded py-2 pr-4 pl-10 focus:outline-none focus:border-[var(--primary)]'
+            className='w-full bg-[#222] text-white border border-gray-700 rounded py-2 pr-4 pl-10 focus:border-[var(--primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]'
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             onKeyDown={handleSearch}
           />
-          <FaSearch className='absolute left-3 top-3 text-gray-500' />
-        </div>
-      </div>
-
-      {/* Social Media Widget */}
-      <div className='bg-[#191919] p-6 rounded-lg border border-gray-800'>
-        <h3 className='text-lg font-bold text-white mb-4 border-r-4 border-[var(--primary)] pr-3'>
-          شبکه‌های اجتماعی
-        </h3>
-        <div className='grid grid-cols-4 gap-2'>
-          <a
-            href='#'
-            className='flex items-center justify-center h-10 bg-[#3b5998] text-white rounded hover:opacity-90 transition'
-          >
-            <FaFacebookF />
-          </a>
-          <a
-            href='#'
-            className='flex items-center justify-center h-10 bg-[#1da1f2] text-white rounded hover:opacity-90 transition'
-          >
-            <FaTwitter />
-          </a>
-          <a
-            href='#'
-            className='flex items-center justify-center h-10 bg-[#e1306c] text-white rounded hover:opacity-90 transition'
-          >
-            <FaInstagram />
-          </a>
-          <a
-            href='#'
-            className='flex items-center justify-center h-10 bg-[#0088cc] text-white rounded hover:opacity-90 transition'
-          >
-            <FaTelegramPlane />
-          </a>
+          <FaSearch aria-hidden='true' className='absolute left-3 top-3 text-gray-500' />
         </div>
       </div>
 
@@ -116,7 +77,7 @@ export default function Sidebar({
               <li key={idx}>
                 <Link
                   href={`/blog?category=${encodeURIComponent(cat.name)}`}
-                  className='flex items-center justify-between text-gray-400 hover:text-[var(--primary)] transition group'
+                  className='flex items-center justify-between text-gray-400 hover:text-[var(--primary)] transition group rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]'
                 >
                   <span>{cat.name}</span>
                   <span className='bg-[#222] text-xs px-2 py-0.5 rounded group-hover:bg-[var(--primary)] group-hover:text-white transition'>
@@ -130,7 +91,7 @@ export default function Sidebar({
         {categories.length > 5 && (
           <button
             onClick={() => setShowAllCategories(!showAllCategories)}
-            className='mt-4 text-sm text-[var(--primary)] hover:underline w-full text-center'
+            className='mt-4 text-sm text-[var(--primary)] hover:underline w-full text-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]'
           >
             {showAllCategories ? 'نمایش کمتر' : 'همه دسته‌بندی‌ها'}
           </button>
@@ -146,12 +107,12 @@ export default function Sidebar({
           {popularPosts.map((post) => (
             <div
               key={post.id || post._id}
-              className='flex gap-3 group cursor-pointer'
+              className='flex gap-3 group'
             >
               <div className='w-20 h-16 shrink-0 rounded overflow-hidden'>
                 <Image
-                  src={post?.image}
-                  alt={post.title}
+                  src={post?.image || '/assets/images/placeholder.jpg'}
+                  alt={post.title || ''}
                   width={80}
                   height={72}
                   className='w-full h-full object-cover group-hover:scale-110 transition duration-500'
@@ -159,7 +120,10 @@ export default function Sidebar({
               </div>
               <div>
                 <h4 className='text-sm text-white font-medium leading-snug group-hover:text-[var(--primary)] transition line-clamp-2'>
-                  <Link href={`/blog/${post.id || post._id}`}>
+                  <Link
+                    href={`/blog/${post.id || post._id}`}
+                    className='rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]'
+                  >
                     {post.title}
                   </Link>
                 </h4>
@@ -180,15 +144,31 @@ export default function Sidebar({
             className='bg-[#191919] p-6 rounded-lg border border-gray-800 text-center mx-auto'
           >
             {/* Logic to display ad based on type (image/embed). Assuming image for now */}
-            <a href={ad.link || '#'} target='_blank' rel='noopener noreferrer'>
+            {ad.link ? (
+              <a
+                href={ad.link}
+                target='_blank'
+                rel='noopener noreferrer'
+                aria-label={ad.title || 'تبلیغ'}
+                className='block rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]'
+              >
+                <Image
+                  src={ad.image || '/assets/images/placeholder.jpg'}
+                  alt={ad.title || ''}
+                  width={400}
+                  height={300}
+                  className='rounded h-auto object-cover'
+                />
+              </a>
+            ) : (
               <Image
-                src={ad.image}
-                alt={ad.title}
+                src={ad.image || '/assets/images/placeholder.jpg'}
+                alt={ad.title || ''}
                 width={400}
                 height={300}
                 className='rounded h-auto object-cover'
               />
-            </a>
+            )}
           </div>
         ))
       ) : (

@@ -63,7 +63,6 @@ const PageRenderer = ({ layout }: { layout: PageLayout }) => {
         // Resolve the component based on the widget type string
         const Component = (WIDGET_COMPONENTS as any)[widget.type];
         if (!Component) {
-          console.warn(`Unknown widget type: ${widget.type}`);
           return null;
         }
 

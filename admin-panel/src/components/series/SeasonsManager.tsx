@@ -22,6 +22,8 @@ import ConfirmModal from '../shared/ConfirmModal';
 import BulkStreamLinksUpload from './BulkStreamLinksUpload';
 import BulkSubtitleUpload from './BulkSubtitleUpload';
 
+import { toast } from '../../utils/notify';
+
 interface SeasonsManagerProps {
   seriesId?: string;
   seasons: Season[];
@@ -88,10 +90,9 @@ const SeasonsManager: React.FC<SeasonsManagerProps> = ({
       );
       const results = res.data.data;
       const found = results.filter((r: any) => r.status === 'success').length;
-      alert(`${found} قسمت با زیرنویس جدید بروزرسانی شد.`);
+      toast.success(`${found} قسمت با زیرنویس جدید بروزرسانی شد.`);
     } catch (error: any) {
-      console.error(error);
-      alert(error.response?.data?.message || 'خطا در جستجوی زیرنویس');
+      toast.error(error.response?.data?.message || 'خطا در جستجوی زیرنویس');
     } finally {
       setLoadingSubtitle(null);
     }
@@ -116,11 +117,11 @@ const SeasonsManager: React.FC<SeasonsManagerProps> = ({
                   await axios.post(
                     `/series/${seriesId}/translate-seasons-episodes`
                   );
-                  alert(
+                  toast.error(
                     'درخواست ترجمه ارسال شد. وضعیت را در نوار پیشرفت دنبال کنید.'
                   );
                 } catch {
-                  alert('خطا در ارسال درخواست ترجمه');
+                  toast.error('خطا در ارسال درخواست ترجمه');
                 }
               }}
               sx={{

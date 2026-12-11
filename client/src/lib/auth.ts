@@ -76,7 +76,6 @@ export const authOptions: NextAuthOptions = {
             errorMessage = error.message;
           }
 
-          console.error('Authorize Error:', errorMessage);
           throw new Error(errorMessage);
         }
       },
@@ -110,7 +109,6 @@ export const authOptions: NextAuthOptions = {
             token.tokenExpires = payload.exp * 1000;
           }
         } catch (e) {
-          console.error('Error decoding token:', e);
           // Fallback: 24 hours from now if decoding fails
           token.tokenExpires = Date.now() + 24 * 60 * 60 * 1000;
         }
@@ -155,7 +153,6 @@ export const authOptions: NextAuthOptions = {
           // without backend id/role/token). Clear the identity and flag the
           // error; GlobalProvider signs the user out to the login page with
           // a visible message.
-          console.error('Google Auth Error', error);
           token.id = '';
           token.username = '';
           token.role = '';

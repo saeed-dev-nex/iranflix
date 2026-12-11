@@ -5,6 +5,7 @@ import Genre from '../../genres/genre.model.js';
 import tmdbService from '../../movies/tmdb.service.js';
 import Collection from '../../collections/collection.model.js';
 import recommendationService from '../../../common/services/recommendation.service.js';
+import logger from '../../../common/utils/logger.js';
 
 const populateWidgetData = async (widget, user) => {
   try {
@@ -210,7 +211,7 @@ const populateWidgetData = async (widget, user) => {
           movieId = found._id;
         } else {
           try {
-            console.log(
+            logger.info(
               `Auto-importing ${contentType} ${tmdbId} for DailySuggestion...`
             );
             const imported = isSeries
@@ -219,11 +220,11 @@ const populateWidgetData = async (widget, user) => {
 
             await Model.create(imported);
             movieId = imported._id;
-            console.log(
+            logger.info(
               `Successfully imported ${imported.title || imported.name}`
             );
           } catch (err) {
-            console.error(
+            logger.error(
               'Failed to auto-import movie for DailySuggestion:',
               err
             );
@@ -546,7 +547,7 @@ const populateWidgetData = async (widget, user) => {
 
     return { ...widget.toObject(), data };
   } catch (error) {
-    console.error(`Error populating widget ${widget?.id}:`, error);
+    logger.error(`Error populating widget ${widget?.id}:`, error);
     const safeWidget =
       widget && typeof widget.toObject === 'function'
         ? widget.toObject()
@@ -572,7 +573,7 @@ export const getLayout = async (req, res) => {
 
     res.json({ ...layout.toObject(), widgets: populatedWidgets });
   } catch (error) {
-    console.error('Error fetching layout:', error);
+    logger.error('Error fetching layout:', error);
     try {
       const fs = await import('fs');
       fs.writeFileSync(
@@ -581,7 +582,7 @@ export const getLayout = async (req, res) => {
         { flag: 'a' }
       );
     } catch (fsError) {
-      console.error('Failed to write error log:', fsError);
+      logger.error('Failed to write error log:', fsError);
     }
     res.status(500).json({ message: 'Server error', error: error.toString() });
   }
@@ -609,7 +610,7 @@ export const saveLayout = async (req, res) => {
     await layout.save();
     res.json(layout);
   } catch (error) {
-    console.error('Error saving layout:', error);
+    logger.error('Error saving layout:', error);
     res.status(500).json({ message: 'Server error' });
   }
 };

@@ -7,6 +7,12 @@ import Link from 'next/link';
 import { FaGoogle, FaEnvelope, FaLock, FaMobileAlt } from 'react-icons/fa';
 import api from '@/lib/axios';
 import { useUIStore } from '@/store/uiStore';
+import {
+  captureReferralCode,
+  faErrorMessage,
+  isValidEmail,
+  safeCallbackUrl,
+} from '../_shared';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -14,16 +20,16 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const params = useSearchParams();
 
+  // M1: post-login destination, validated as a same-origin relative path.
+  const callbackUrl = safeCallbackUrl(params.get('callbackUrl'));
+
   useEffect(() => {
     if (params.get('error') === 'GoogleAuthFailed') {
       setError(
         'ورود با گوگل ناموفق بود. لطفا دوباره تلاش کنید یا با ایمیل وارد شوید.'
       );
     }
-    const ref = params.get('ref');
-    if (ref) {
-      document.cookie = `referral_code=${ref}; path=/; max-age=86400`; // 1 day
-    }
+    captureReferralCode(params.get('ref'));
   }, [params]);
   const [password, setPassword] = useState('');
   const [otp, setOtp] = useState('');
@@ -58,8 +64,8 @@ export default function LoginPage() {
         'کد تایید جدید به ایمیل شما ارسال شد.',
         'success'
       );
-    } catch (err: any) {
-      showAlert('خطا', err.message || 'خطا در ارسال مجدد کد', 'error');
+    } catch (err: unknown) {
+      setError(faErrorMessage(err, 'خطا در ارسال مجدد کد تایید.'));
     } finally {
       setLoading(false);
     }
@@ -67,8 +73,22 @@ export default function LoginPage() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
     setError('');
+
+    if (!isValidEmail(email)) {
+      setError('لطفا یک ایمیل معتبر وارد کنید.');
+      return;
+    }
+    if (!isOtp && !password) {
+      setError('لطفا رمز عبور را وارد کنید.');
+      return;
+    }
+    if (isOtp && otpSent && !/^\d{4,8}$/.test(otp)) {
+      setError('کد تایید باید فقط شامل رقم باشد.');
+      return;
+    }
+
+    setLoading(true);
 
     try {
       if (isOtp) {
@@ -104,18 +124,24 @@ export default function LoginPage() {
         });
         if (res?.error) throw new Error(res.error);
       }
-      router.push('/');
-    } catch (err: any) {
-      const msg = err.message || 'ورود ناموفق بود';
-      setError(msg); // Keep inline error for fallback
-      showAlert('خطا در ورود', msg, 'error');
+      router.push(callbackUrl);
+    } catch (err: unknown) {
+      // Inline error only — the same failure is not also shown in a modal.
+      setError(
+        faErrorMessage(
+          err,
+          isOtp
+            ? 'کد تایید نادرست یا منقضی شده است.'
+            : 'ورود ناموفق بود. ایمیل یا رمز عبور را بررسی کنید.'
+        )
+      );
     } finally {
       setLoading(false);
     }
   };
 
   const handleGoogleLogin = () => {
-    signIn('google', { callbackUrl: '/' });
+    signIn('google', { callbackUrl });
   };
 
   return (
@@ -136,17 +162,20 @@ export default function LoginPage() {
           </div>
         )}
 
-        <form onSubmit={handleLogin} className='space-y-4'>
+        <form onSubmit={handleLogin} noValidate className='space-y-4'>
           <div>
             <label className='block text-gray-400 mb-1 text-sm'>ایمیل</label>
             <div className='relative'>
               <FaEnvelope className='absolute right-3 top-3 text-gray-500' />
               <input
                 type='email'
+                name='email'
+                autoComplete='email'
                 dir='ltr'
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className='w-full bg-[#141414] border border-gray-700 rounded p-2 pr-10 text-white text-left focus:border-[var(--primary)] outline-none transition'
+                disabled={loading}
+                className='w-full bg-[#141414] border border-gray-700 rounded p-2 pr-10 text-white text-left focus:border-[var(--primary)] outline-none transition disabled:opacity-50'
                 placeholder='example@mail.com'
                 required
               />
@@ -162,10 +191,13 @@ export default function LoginPage() {
                 <FaLock className='absolute right-3 top-3 text-gray-500' />
                 <input
                   type='password'
+                  name='password'
+                  autoComplete='current-password'
                   dir='ltr'
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className='w-full bg-[#141414] border border-gray-700 rounded p-2 pr-10 text-white text-left focus:border-[var(--primary)] outline-none transition'
+                  disabled={loading}
+                  className='w-full bg-[#141414] border border-gray-700 rounded p-2 pr-10 text-white text-left focus:border-[var(--primary)] outline-none transition disabled:opacity-50'
                   placeholder='******'
                   required
                 />
@@ -182,10 +214,18 @@ export default function LoginPage() {
                 <FaMobileAlt className='absolute right-3 top-3 text-gray-500' />
                 <input
                   type='text'
+                  name='otp'
+                  autoComplete='one-time-code'
+                  inputMode='numeric'
+                  pattern='[0-9]*'
+                  maxLength={8}
                   dir='ltr'
                   value={otp}
-                  onChange={(e) => setOtp(e.target.value)}
-                  className='w-full bg-[#141414] border border-gray-700 rounded p-2 pr-10 text-white text-left focus:border-[var(--primary)] outline-none transition'
+                  onChange={(e) =>
+                    setOtp(e.target.value.replace(/\D/g, ''))
+                  }
+                  disabled={loading}
+                  className='w-full bg-[#141414] border border-gray-700 rounded p-2 pr-10 text-white text-left focus:border-[var(--primary)] outline-none transition disabled:opacity-50'
                   placeholder='123456'
                   required
                 />
@@ -195,7 +235,8 @@ export default function LoginPage() {
                   <button
                     type='button'
                     onClick={handleResendOtp}
-                    className='text-[var(--primary)] hover:text-white transition'
+                    disabled={loading}
+                    className='text-[var(--primary)] hover:text-white transition disabled:opacity-50'
                   >
                     ارسال مجدد کد
                   </button>
@@ -212,7 +253,7 @@ export default function LoginPage() {
           <button
             type='submit'
             disabled={loading}
-            className='w-full bg-[var(--primary)] hover:bg-red-700 text-white font-bold py-2 rounded transition duration-300'
+            className='w-full bg-[var(--primary)] hover:bg-red-700 text-white font-bold py-2 rounded transition duration-300 disabled:opacity-50'
           >
             {loading
               ? 'لطفا صبر کنید...'
@@ -227,12 +268,13 @@ export default function LoginPage() {
         <div className='mt-4 flex items-center justify-between text-sm text-gray-400'>
           <button
             type='button'
+            disabled={loading}
             onClick={() => {
               setIsOtp(!isOtp);
               setOtpSent(false);
               setError('');
             }}
-            className='hover:text-white transition'
+            className='hover:text-white transition disabled:opacity-50'
           >
             {isOtp ? 'ورود با رمز عبور' : 'ورود با کد تایید'}
           </button>
@@ -242,7 +284,14 @@ export default function LoginPage() {
         </div>
 
         <div className='mt-2 text-center text-sm text-gray-400'>
-          <Link href='/register' className='hover:text-white transition'>
+          <Link
+            href={
+              callbackUrl === '/'
+                ? '/register'
+                : `/register?callbackUrl=${encodeURIComponent(callbackUrl)}`
+            }
+            className='hover:text-white transition'
+          >
             ثبت نام نکرده‌اید؟
           </Link>
         </div>
@@ -258,8 +307,10 @@ export default function LoginPage() {
           </div>
 
           <button
+            type='button'
             onClick={handleGoogleLogin}
-            className='mt-4 w-full flex items-center justify-center gap-2 bg-white text-black font-bold py-2 rounded hover:bg-gray-200 transition duration-300'
+            disabled={loading}
+            className='mt-4 w-full flex items-center justify-center gap-2 bg-white text-black font-bold py-2 rounded hover:bg-gray-200 transition duration-300 disabled:opacity-50'
           >
             <FaGoogle className='text-red-600' />
             ورود با گوگل

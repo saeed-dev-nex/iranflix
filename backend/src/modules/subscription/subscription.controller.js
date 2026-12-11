@@ -8,7 +8,6 @@ import crypto from 'crypto';
 
 import Plan from './plan.model.js';
 import { calculateReferralReward } from '../users/user.service.js';
-import { calculateOrderPrice } from '../../common/utils/priceCalculator.js'; // I'll create this utility
 
 export const getPlans = catchAsync(async (req, res) => {
   const plans = await Plan.find({ isActive: true }).sort('price.monthly');
@@ -262,8 +261,26 @@ export const mockPayment = catchAsync(async (req, res, next) => {
   }
 
   if (appliedCoupon) {
-    appliedCoupon.usedCount += 1;
-    await appliedCoupon.save();
+    // Atomic consumption with the maxUses guard in the filter, so
+    // concurrent checkouts cannot race past the limit. If a later step
+    // fails we decrement again (compensating write) — multi-document
+    // transactions would need a replica set, which single-node Mongo
+    // deployments don't have.
+    const consumed = await Coupon.findOneAndUpdate(
+      {
+        _id: appliedCoupon._id,
+        isActive: true,
+        $or: [
+          { maxUses: -1 },
+          { $expr: { $lt: ['$usedCount', '$maxUses'] } },
+        ],
+      },
+      { $inc: { usedCount: 1 } },
+      { new: true }
+    );
+    if (!consumed) {
+      return next(new AppError('ظرفیت استفاده از این کد تخفیف تکمیل شده است', 400));
+    }
   }
 
   // 3. Subscription Dates (Handle Bonuses)
@@ -297,7 +314,17 @@ export const mockPayment = catchAsync(async (req, res, next) => {
   user.subscription.endDate = newEndDate;
   user.subscription.isActive = true;
 
-  await user.save({ validateBeforeSave: false });
+  try {
+    await user.save({ validateBeforeSave: false });
+  } catch (err) {
+    if (appliedCoupon) {
+      await Coupon.updateOne(
+        { _id: appliedCoupon._id, usedCount: { $gt: 0 } },
+        { $inc: { usedCount: -1 } }
+      ).catch(() => {});
+    }
+    throw err;
+  }
 
   await createTransactionRecord({
     user: user._id,

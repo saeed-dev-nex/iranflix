@@ -17,6 +17,8 @@ import {
 } from "@phosphor-icons/react";
 import axios from "../config/axios";
 
+import { notifyError } from '../utils/notify';
+
 interface ImagePickerProps {
   value: string;
   onChange: (url: string) => void;
@@ -48,7 +50,7 @@ const ImagePicker: React.FC<ImagePickerProps> = ({ value, onChange }) => {
       }
       setNextCursor(res.data.next_cursor);
     } catch (err) {
-      console.error("Failed to fetch images", err);
+      notifyError(err);
     } finally {
       setLoading(false);
     }
@@ -69,7 +71,7 @@ const ImagePicker: React.FC<ImagePickerProps> = ({ value, onChange }) => {
       setTab(1); // Switch to library to show it (optional, or just refresh)
       fetchImages(); // Refresh library
     } catch (err) {
-      console.error("Upload failed", err);
+      notifyError(err);
     } finally {
       setUploading(false);
     }
@@ -101,7 +103,7 @@ const ImagePicker: React.FC<ImagePickerProps> = ({ value, onChange }) => {
               <Box mb={2} position="relative">
                 <img
                   src={value}
-                  alt="Selected"
+                  alt='تصویر انتخاب‌شده'
                   style={{ maxHeight: 200, maxWidth: "100%", borderRadius: 8 }}
                 />
                 <Typography variant="caption" display="block" align="center">
@@ -170,7 +172,7 @@ const ImagePicker: React.FC<ImagePickerProps> = ({ value, onChange }) => {
                       >
                         <img
                           src={img.secure_url}
-                          alt={img.public_id}
+                          alt='تصویر کتابخانه رسانه'
                           style={{
                             width: "100%",
                             height: "100%",

@@ -88,7 +88,7 @@ export const submitRating = async (req, res) => {
 
     res.json({ success: true, rating, avg: newAvg, count });
   } catch (error) {
-    console.error(error);
+    logger.error(error);
     res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
@@ -111,3 +111,4 @@ export const getUserRating = async (req, res) => {
 };
 
 import mongoose from 'mongoose';
+import logger from '../../common/utils/logger.js';

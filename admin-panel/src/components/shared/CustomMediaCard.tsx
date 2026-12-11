@@ -214,7 +214,7 @@ function CustomCardContent({
               <ArrowCounterClockwise />
             </IconButton>
           ) : (
-            <IconButton
+            <IconButton aria-label='ویرایش'
               size="small"
               sx={{ color: "#00F0FF" }}
               onClick={() => editHandler && editHandler(media.id)}
@@ -222,7 +222,7 @@ function CustomCardContent({
               <PencilSimpleIcon />
             </IconButton>
           )}
-          <IconButton
+          <IconButton aria-label='حذف'
             size="small"
             sx={{ color: "#FF1744" }}
             onClick={() => deleteHandler(media.id)}

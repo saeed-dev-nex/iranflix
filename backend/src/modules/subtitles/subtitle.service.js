@@ -6,6 +6,7 @@ import Episode from '../movies/models/episode.model.js';
 import TVSeries from '../movies/models/tvSeries.model.js';
 import AppError from '../../common/utils/AppError.js';
 import crypto from 'crypto';
+import logger from '../../common/utils/logger.js';
 
 const OPENSUBTITLES_API_URL = 'https://api.opensubtitles.com/api/v1';
 
@@ -72,7 +73,7 @@ export const searchSubtitles = async ({
 
     return response.data.data;
   } catch (error) {
-    console.error(
+    logger.error(
       'OpenSubtitles Search Error:',
       error?.response?.data || error.message
     );
@@ -133,7 +134,7 @@ export const downloadSubtitle = async (fileId, fileName, folderPath) => {
       original_url: downloadUrl,
     };
   } catch (error) {
-    console.error(
+    logger.error(
       'Subtitle Download Error:',
       error?.response?.data || error.message
     );
@@ -177,7 +178,7 @@ export const autoMatchMovieSubtitles = async (movieId, language = 'fa') => {
       subLang !== 'per' &&
       subLang !== 'persian'
     ) {
-      console.log(`Skipping non-persian result: ${subLang}`);
+      logger.info(`Skipping non-persian result: ${subLang}`);
       continue;
     }
 
@@ -249,7 +250,7 @@ export const autoMatchSeasonSubtitles = async (
           subLang !== 'per' &&
           subLang !== 'persian'
         ) {
-          console.log(
+          logger.info(
             `Skipping non-persian result for ep ${episode.episode_number}: ${subLang}`
           );
           results.push({
@@ -288,7 +289,7 @@ export const autoMatchSeasonSubtitles = async (
         results.push({ episode: episode.episode_number, status: 'not_found' });
       }
     } catch (e) {
-      console.error(`Failed for Ep ${episode.episode_number}`, e);
+      logger.error(`Failed for Ep ${episode.episode_number}`, e);
       results.push({
         episode: episode.episode_number,
         status: 'error',
@@ -403,7 +404,7 @@ export const bulkUploadSeasonSubtitles = async (
         if (fs.existsSync(file.path)) fs.unlinkSync(file.path);
       }
     } catch (err) {
-      console.error(err);
+      logger.error(err);
       results.push({
         filename: file.originalname,
         status: 'error',

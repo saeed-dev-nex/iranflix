@@ -51,17 +51,14 @@ function MockPaymentContent() {
   const handlePayment = async (simulateFailure: boolean) => {
     if (!planId) return;
     if (sessionStatus === 'unauthenticated') {
-      console.warn('User is unauthenticated, redirecting to login');
       return router.push('/login');
     }
     if (!session) {
-      console.warn('Session is not loaded yet');
       return; // Wait for session
     }
 
     // Validate accessToken exists
     if (!session.user?.accessToken) {
-      console.error('Access token is missing from session');
       setStatus('error');
       setMessage('خطا: توکن احراز هویت یافت نشد. لطفا دوباره وارد شوید.');
       setTimeout(() => router.push('/login'), 2000);
@@ -95,8 +92,6 @@ function MockPaymentContent() {
         setMessage('پرداخت ناموفق بود. لطفا مجدد تلاش کنید.');
       }
     } catch (err: any) {
-      console.error('Payment error:', err);
-      console.error('Error response:', err.response);
       setStatus('error');
       setMessage(err.response?.data?.message || 'خطا در پردازش پرداخت');
     }

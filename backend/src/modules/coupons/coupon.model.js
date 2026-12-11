@@ -18,11 +18,18 @@ const couponSchema = new mongoose.Schema(
     discountValue: {
       type: Number,
       required: true,
+      min: [0, 'مقدار تخفیف نمی‌تواند منفی باشد'],
+      validate: {
+        validator: function (v) {
+          return this.discountType !== 'percent' || v <= 100;
+        },
+        message: 'تخفیف درصدی نمی‌تواند بیش از ۱۰۰ باشد',
+      },
     }, // e.g., 20 (percent) or 50000 (fixed tomans)
 
     // Constraints
-    maxUses: { type: Number, default: -1 }, // -1 = Unlimited
-    usedCount: { type: Number, default: 0 },
+    maxUses: { type: Number, default: -1, min: -1 }, // -1 = Unlimited
+    usedCount: { type: Number, default: 0, min: 0 },
     expiresAt: { type: Date },
 
     // Targeting

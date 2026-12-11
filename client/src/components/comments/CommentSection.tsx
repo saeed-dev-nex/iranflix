@@ -50,7 +50,6 @@ export default function CommentSection({
         setComments(response.data);
       }
     } catch (error) {
-      console.error('Error fetching comments:', error);
     } finally {
       setLoading(false);
     }
@@ -86,7 +85,6 @@ export default function CommentSection({
       alert('نظر شما ثبت شد و پس از تایید نمایش داده می‌شود.');
       fetchComments();
     } catch (error) {
-      console.error('Error adding comment:', error);
       alert('خطا در ثبت نظر.');
     }
   };
@@ -111,7 +109,6 @@ export default function CommentSection({
       alert('پاسخ شما ثبت شد و پس از تایید نمایش داده می‌شود.');
       fetchComments();
     } catch (error) {
-      console.error('Error adding reply:', error);
       alert('خطا در ثبت پاسخ.');
     }
   };
@@ -122,7 +119,6 @@ export default function CommentSection({
       await likeComment(commentId, session.user.accessToken);
       fetchComments();
     } catch (error) {
-      console.error('Error liking comment:', error);
     }
   };
 
@@ -132,7 +128,6 @@ export default function CommentSection({
       await dislikeComment(commentId, session.user.accessToken);
       fetchComments();
     } catch (error) {
-      console.error('Error disliking comment:', error);
     }
   };
 

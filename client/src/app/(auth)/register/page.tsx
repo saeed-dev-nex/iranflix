@@ -7,34 +7,63 @@ import { FaUser, FaEnvelope, FaLock, FaGoogle } from 'react-icons/fa';
 import api from '@/lib/axios';
 import { signIn } from 'next-auth/react';
 import { useUIStore } from '@/store/uiStore';
-import Cookies from 'js-cookie';
+import {
+  captureReferralCode,
+  faErrorMessage,
+  getReferralCode,
+  isValidEmail,
+  MIN_PASSWORD_LENGTH,
+  passwordStrength,
+  safeCallbackUrl,
+  USERNAME_PATTERN,
+} from '../_shared';
 
 export default function RegisterPage() {
   const router = useRouter();
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const params = useSearchParams();
 
+  const callbackUrl = safeCallbackUrl(params.get('callbackUrl'));
+
   useEffect(() => {
-    const ref = params.get('ref');
-    if (ref) {
-      Cookies.set('referral_code', ref, { expires: 1 }); // 1 day
-    }
+    captureReferralCode(params.get('ref'));
   }, [params]);
 
   const { showAlert } = useUIStore();
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
     setError('');
 
+    if (!USERNAME_PATTERN.test(username)) {
+      setError(
+        'نام کاربری باید ۳ تا ۳۰ کاراکتر و شامل حروف انگلیسی، رقم، نقطه، خط تیره یا زیرخط باشد و با حرف یا رقم شروع شود.'
+      );
+      return;
+    }
+    if (!isValidEmail(email)) {
+      setError('لطفا یک ایمیل معتبر وارد کنید.');
+      return;
+    }
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      setError('رمز عبور باید حداقل ۸ کاراکتر باشد.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError('رمز عبور و تکرار آن مطابقت ندارند.');
+      return;
+    }
+
+    setLoading(true);
+
     try {
-      // Get referral code from URL or Cookie
-      const referralCode = params.get('ref') || Cookies.get('referral_code');
+      // Validated referral code from the URL param or the captured cookie.
+      const referralCode = getReferralCode(params.get('ref'));
 
       const res = await api.post('/auth/register', {
         username,
@@ -50,19 +79,19 @@ export default function RegisterPage() {
           () => router.push(`/verify-email?email=${encodeURIComponent(email)}`)
         );
       }
-    } catch (err: any) {
-      const msg =
-        err.response?.data?.message || err.message || 'ثبت نام ناموفق بود';
-      setError(msg);
-      showAlert('خطا در ثبت نام', msg, 'error');
+    } catch (err: unknown) {
+      // Inline error only, not duplicated in a modal.
+      setError(faErrorMessage(err, 'ثبت نام ناموفق بود. دوباره تلاش کنید.'));
     } finally {
       setLoading(false);
     }
   };
 
   const handleGoogleLogin = () => {
-    signIn('google', { callbackUrl: '/' });
+    signIn('google', { callbackUrl });
   };
+
+  const strength = passwordStrength(password);
 
   return (
     <div
@@ -82,7 +111,7 @@ export default function RegisterPage() {
           </div>
         )}
 
-        <form onSubmit={handleRegister} className='space-y-4'>
+        <form onSubmit={handleRegister} noValidate className='space-y-4'>
           <div>
             <label className='block text-gray-400 mb-1 text-sm'>
               نام کاربری
@@ -91,15 +120,25 @@ export default function RegisterPage() {
               <FaUser className='absolute right-3 top-3 text-gray-500' />
               <input
                 type='text'
+                name='username'
+                autoComplete='username'
+                minLength={3}
+                maxLength={30}
                 dir='ltr'
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                className='w-full bg-[#141414] border border-gray-700 rounded p-2 pr-10 text-white text-left focus:border-[var(--primary)] outline-none transition'
+                disabled={loading}
+                className='w-full bg-[#141414] border border-gray-700 rounded p-2 pr-10 text-white text-left focus:border-[var(--primary)] outline-none transition disabled:opacity-50'
                 placeholder='username'
                 required
               />
             </div>
           </div>
+
+          <p className='text-xs text-gray-500 -mt-2'>
+            نام کاربری: ۳ تا ۳۰ کاراکتر، حروف انگلیسی، رقم، نقطه، خط تیره یا
+            زیرخط.
+          </p>
 
           <div>
             <label className='block text-gray-400 mb-1 text-sm'>ایمیل</label>
@@ -107,10 +146,13 @@ export default function RegisterPage() {
               <FaEnvelope className='absolute right-3 top-3 text-gray-500' />
               <input
                 type='email'
+                name='email'
+                autoComplete='email'
                 dir='ltr'
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className='w-full bg-[#141414] border border-gray-700 rounded p-2 pr-10 text-white text-left focus:border-[var(--primary)] outline-none transition'
+                disabled={loading}
+                className='w-full bg-[#141414] border border-gray-700 rounded p-2 pr-10 text-white text-left focus:border-[var(--primary)] outline-none transition disabled:opacity-50'
                 placeholder='example@mail.com'
                 required
               />
@@ -123,10 +165,47 @@ export default function RegisterPage() {
               <FaLock className='absolute right-3 top-3 text-gray-500' />
               <input
                 type='password'
+                name='password'
+                autoComplete='new-password'
+                minLength={MIN_PASSWORD_LENGTH}
                 dir='ltr'
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className='w-full bg-[#141414] border border-gray-700 rounded p-2 pr-10 text-white text-left focus:border-[var(--primary)] outline-none transition'
+                disabled={loading}
+                className='w-full bg-[#141414] border border-gray-700 rounded p-2 pr-10 text-white text-left focus:border-[var(--primary)] outline-none transition disabled:opacity-50'
+                placeholder='******'
+                required
+              />
+            </div>
+          </div>
+
+          <p className='text-xs text-gray-500 -mt-2'>
+            رمز عبور باید حداقل ۸ کاراکتر باشد؛ ترکیب حروف بزرگ و کوچک، رقم و
+            نماد آن را قوی‌تر می‌کند.
+            {password && (
+              <span className='text-gray-300'>
+                {' '}
+                قدرت رمز عبور: {strength.label}
+              </span>
+            )}
+          </p>
+
+          <div>
+            <label className='block text-gray-400 mb-1 text-sm'>
+              تکرار رمز عبور
+            </label>
+            <div className='relative'>
+              <FaLock className='absolute right-3 top-3 text-gray-500' />
+              <input
+                type='password'
+                name='confirmPassword'
+                autoComplete='new-password'
+                minLength={MIN_PASSWORD_LENGTH}
+                dir='ltr'
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                disabled={loading}
+                className='w-full bg-[#141414] border border-gray-700 rounded p-2 pr-10 text-white text-left focus:border-[var(--primary)] outline-none transition disabled:opacity-50'
                 placeholder='******'
                 required
               />
@@ -136,7 +215,7 @@ export default function RegisterPage() {
           <button
             type='submit'
             disabled={loading}
-            className='w-full bg-[var(--primary)] hover:bg-red-700 text-white font-bold py-2 rounded transition duration-300'
+            className='w-full bg-[var(--primary)] hover:bg-red-700 text-white font-bold py-2 rounded transition duration-300 disabled:opacity-50'
           >
             {loading ? 'لطفا صبر کنید...' : 'ثبت نام'}
           </button>
@@ -144,8 +223,10 @@ export default function RegisterPage() {
 
         <div className='mt-4'>
           <button
+            type='button'
             onClick={handleGoogleLogin}
-            className='w-full flex items-center justify-center gap-2 bg-white text-black font-bold py-2 rounded hover:bg-gray-200 transition duration-300'
+            disabled={loading}
+            className='w-full flex items-center justify-center gap-2 bg-white text-black font-bold py-2 rounded hover:bg-gray-200 transition duration-300 disabled:opacity-50'
           >
             <FaGoogle />
             ثبت نام با گوگل
@@ -153,7 +234,14 @@ export default function RegisterPage() {
         </div>
 
         <div className='mt-4 text-center text-sm text-gray-400'>
-          <Link href='/login' className='hover:text-white transition'>
+          <Link
+            href={
+              callbackUrl === '/'
+                ? '/login'
+                : `/login?callbackUrl=${encodeURIComponent(callbackUrl)}`
+            }
+            className='hover:text-white transition'
+          >
             قبلاً ثبت نام کرده‌اید؟ وارد شوید
           </Link>
         </div>

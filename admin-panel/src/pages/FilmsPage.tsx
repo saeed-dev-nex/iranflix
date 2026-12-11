@@ -39,6 +39,8 @@ import CustomMediaListItem from '../components/shared/CustomMediaListItem';
 import CustomCardContent from '../components/shared/CustomMediaCard';
 import RefreshButton from '../components/shared/RefreshButton';
 
+import { toast } from '../utils/notify';
+
 const FilmsPage = () => {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
@@ -111,13 +113,11 @@ const FilmsPage = () => {
       type: isArchived ? 'error' : 'warning',
       onConfirm: async () => {
         setActionLoading(true);
-        // @ts-ignore
         const resultAction = await dispatch(
           deleteFilm({ id, force: isArchived })
         );
         if (deleteFilm.rejected.match(resultAction)) {
-          // @ts-ignore
-          alert('خطا: ' + (resultAction.payload || resultAction.error.message));
+            toast.error('خطا: ' + (resultAction.payload || resultAction.error.message));
         } else {
           setConfirmModal((prev) => ({ ...prev, open: false }));
         }

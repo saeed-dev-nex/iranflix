@@ -1,9 +1,8 @@
 'use client';
 
-import { useEffect } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
-import { FaSync, FaExclamationTriangle, FaHeadset } from 'react-icons/fa';
+import { FaSync, FaExclamationTriangle } from 'react-icons/fa';
 
 export default function Error({
   error,
@@ -12,10 +11,6 @@ export default function Error({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
-  useEffect(() => {
-    console.error('System Error:', error);
-  }, [error]);
-
   return (
     <div className='min-h-screen bg-[#0a0a0a] flex items-center justify-center p-6 relative overflow-hidden'>
       {/* Background Cinematic Atmosphere */}
@@ -52,7 +47,7 @@ export default function Error({
         >
           <button
             onClick={() => reset()}
-            className='w-full sm:w-auto bg-[#e50914] text-white px-10 py-4 rounded-2xl font-bold flex items-center justify-center gap-3 hover:bg-red-700 transition-all hover:scale-105 active:scale-95 shadow-xl shadow-red-600/30'
+            className='w-full sm:w-auto bg-[#e50914] text-white px-10 py-4 rounded-2xl font-bold flex items-center justify-center gap-3 hover:bg-red-700 transition-all hover:scale-105 active:scale-95 shadow-xl shadow-red-600/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]'
           >
             <FaSync size={20} />
             تلاش مجدد
@@ -60,7 +55,7 @@ export default function Error({
 
           <Link
             href='/'
-            className='w-full sm:w-auto bg-white/5 backdrop-blur-md border border-white/10 text-white px-10 py-4 rounded-2xl font-bold flex items-center justify-center gap-3 hover:bg-white/10 transition-all hover:scale-105 active:scale-95'
+            className='w-full sm:w-auto bg-white/5 backdrop-blur-md border border-white/10 text-white px-10 py-4 rounded-2xl font-bold flex items-center justify-center gap-3 hover:bg-white/10 transition-all hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]'
           >
             بازگشت به خانه
           </Link>
@@ -72,17 +67,6 @@ export default function Error({
           transition={{ delay: 0.6 }}
           className='mt-16 pt-8 border-t border-white/5 space-y-4'
         >
-          <div className='flex items-center justify-center gap-4 text-sm text-gray-500'>
-            <div className='flex items-center gap-2 hover:text-white transition-colors cursor-pointer'>
-              <FaHeadset />
-              <span>تماس با پشتیبانی</span>
-            </div>
-            <div className='w-1 h-1 bg-gray-700 rounded-full' />
-            <div className='hover:text-white transition-colors cursor-pointer'>
-              گزارش باگ
-            </div>
-          </div>
-
           {error.digest && (
             <div className='text-[10px] font-mono text-gray-600 uppercase tracking-widest'>
               Reference: {error.digest}

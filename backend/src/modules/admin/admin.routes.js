@@ -25,14 +25,7 @@ router.get(
 // AI Translation
 router.post(
   '/translate',
-  restrictTo(
-    'superadmin',
-    'admin',
-    'movie_admin',
-    'series_admin',
-    'blog_admin',
-    'comment_admin'
-  ),
+  restrictTo('superadmin', 'admin', 'movie_admin', 'series_admin', 'blog_admin'),
   adminController.translateText
 );
 

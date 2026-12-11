@@ -1,6 +1,8 @@
 import User from '../auth/user.model.js';
 import Movie from '../movies/models/movie.model.js';
 import Person from '../movies/models/person.model.js';
+import { escapeRegex } from '../../common/utils/security.js';
+import logger from '../../common/utils/logger.js';
 
 export const getOnboardingOptions = async (req, res) => {
   try {
@@ -136,8 +138,8 @@ export const getOnboardingOptions = async (req, res) => {
       },
     });
   } catch (err) {
-    console.error('Onboarding Error:', err);
-    res.status(500).json({ success: false, message: err.message });
+    logger.error('Onboarding error', err);
+    res.status(500).json({ success: false, message: 'خطای داخلی سرور' });
   }
 };
 
@@ -148,7 +150,7 @@ export const searchActors = async (req, res) => {
 
     // Search in Person collection directly
     const actors = await Person.find({
-      name: { $regex: query, $options: 'i' },
+      name: { $regex: escapeRegex(String(query).slice(0, 100)), $options: 'i' },
       profile_path: { $ne: null },
     })
       .limit(10)
@@ -156,7 +158,8 @@ export const searchActors = async (req, res) => {
 
     res.json({ success: true, data: actors });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    logger.error('Actor search error', err);
+    res.status(500).json({ success: false, message: 'خطای داخلی سرور' });
   }
 };
 
@@ -205,7 +208,7 @@ export const savePreferences = async (req, res) => {
 
     res.json({ success: true, message: 'Preferences saved', user });
   } catch (error) {
-    console.error('Save Preferences Error:', error);
+    logger.error('Save Preferences Error:', error);
     res.status(500).json({ success: false, message: 'Server Error' });
   }
 };

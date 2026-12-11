@@ -29,7 +29,6 @@ const OnboardingCheck = () => {
           setShowWizard(true);
         }
       } catch (error) {
-        console.error('Auth Check Error', error);
       } finally {
         setChecked(true);
       }

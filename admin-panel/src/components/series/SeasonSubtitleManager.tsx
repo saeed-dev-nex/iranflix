@@ -15,6 +15,8 @@ import {
 import { Plus, Trash, Star, Upload } from '@phosphor-icons/react';
 import axios from '../../config/axios';
 
+import { toast } from '../../utils/notify';
+
 interface Subtitle {
   lang: string;
   url: string;
@@ -45,7 +47,7 @@ const SubtitleManager: React.FC<SubtitleManagerProps> = ({
     if (!file) return;
 
     if (!newSubtitle.label) {
-      alert('لطفاً برچسب زیرنویس را وارد کنید');
+      toast.error('لطفاً برچسب زیرنویس را وارد کنید');
       return;
     }
 
@@ -79,11 +81,10 @@ const SubtitleManager: React.FC<SubtitleManagerProps> = ({
           is_default: false,
         });
 
-        alert('زیرنویس با موفقیت آپلود و به لیست اضافه شد.');
+        toast.success('زیرنویس با موفقیت آپلود و به لیست اضافه شد.');
       }
     } catch (error) {
-      console.error('Subtitle upload failed:', error);
-      alert('خطا در آپلود زیرنویس');
+      toast.error('خطا در آپلود زیرنویس');
     } finally {
       setUploading(false);
     }
@@ -91,7 +92,7 @@ const SubtitleManager: React.FC<SubtitleManagerProps> = ({
 
   const handleAddSubtitle = () => {
     if (!newSubtitle.url || !newSubtitle.label) {
-      alert('لطفاً URL و برچسب را وارد کنید');
+      toast.error('لطفاً URL و برچسب را وارد کنید');
       return;
     }
 
@@ -203,7 +204,7 @@ const SubtitleManager: React.FC<SubtitleManagerProps> = ({
                     پیش‌فرض
                   </Button>
                 )}
-                <IconButton
+                <IconButton aria-label='حذف'
                   size='small'
                   color='error'
                   onClick={() => handleRemoveSubtitle(index)}

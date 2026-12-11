@@ -51,7 +51,6 @@ export default function PricingPage() {
           setPlans(sorted);
         }
       } catch (error) {
-        console.error('Failed to fetch plans', error);
       } finally {
         setLoading(false);
       }
@@ -90,7 +89,6 @@ export default function PricingPage() {
         await mockPayment({ planId: plan.id }, session.user.accessToken);
         router.push('/profile');
       } catch (error: any) {
-        console.error('Failed to activate free plan', error);
         alert(
           error.response?.data?.message ||
             'فعال‌سازی پلن رایگان با خطا مواجه شد.'

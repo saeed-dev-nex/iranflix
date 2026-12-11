@@ -1,5 +1,6 @@
 import Settings from "./settings.model.js";
 import AppError from "../../common/utils/AppError.js";
+import { pickSchemaFields } from "../../common/utils/security.js";
 
 // --- Get Settings ---
 export const getSettings = async (req, res, next) => {
@@ -25,9 +26,9 @@ export const updateSettings = async (req, res, next) => {
     let settings = await Settings.findOne();
 
     if (!settings) {
-      settings = await Settings.create(req.body);
+      settings = await Settings.create(pickSchemaFields(Settings, req.body));
     } else {
-      settings = await Settings.findByIdAndUpdate(settings._id, req.body, {
+      settings = await Settings.findByIdAndUpdate(settings._id, pickSchemaFields(Settings, req.body), {
         new: true,
         runValidators: true,
       });

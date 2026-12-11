@@ -1,4 +1,5 @@
 import pageComposerService from './pageComposer.service.js';
+import logger from '../../common/utils/logger.js';
 
 export const getHomepageWidgets = async (req, res) => {
   try {
@@ -13,7 +14,7 @@ export const getHomepageWidgets = async (req, res) => {
       data: validWidgets,
     });
   } catch (error) {
-    console.error('Page Composer Error:', error);
+    logger.error('Page Composer Error:', error);
     res.status(500).json({ success: false, message: 'Server Error' });
   }
 };

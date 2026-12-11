@@ -260,7 +260,6 @@ const EnhancedVideoPlayer: React.FC<VideoPlayerProps> = ({
         return;
       }
     } catch (e) {
-      console.error('Error checking token expiration:', e);
     }
 
     // Check if MKV - use proxy for MKV files
@@ -324,7 +323,7 @@ const EnhancedVideoPlayer: React.FC<VideoPlayerProps> = ({
 
       // Resume playback if was playing
       if (wasPlayingRef.current) {
-        player.play()?.catch(console.error);
+        player.play()?.catch(() => {});
         setPlaying(true);
         wasPlayingRef.current = false;
       }
@@ -400,12 +399,6 @@ const EnhancedVideoPlayer: React.FC<VideoPlayerProps> = ({
 
     player.on('error', () => {
       const videoError = player.error();
-      console.error('Video.js error details:', {
-        code: videoError?.code,
-        message: videoError?.message,
-        details: videoError,
-      });
-      console.error('Subtitles:', subtitles);
 
       // Provide more detailed error message
       let errorMessage = 'خطا در پخش ویدیو. ';
@@ -461,15 +454,9 @@ const EnhancedVideoPlayer: React.FC<VideoPlayerProps> = ({
   useEffect(() => {
     const player = playerRef.current;
     if (!player || !subtitles || subtitles.length === 0) {
-      console.log('Skip subtitle loading:', {
-        hasPlayer: !!player,
-        hasSubtitles: !!subtitles,
-        subtitleCount: subtitles?.length || 0,
-      });
       return;
     }
 
-    console.log('Loading subtitles:', subtitles);
 
     // Use a flag to prevent multiple calls
     const loadSubtitles = async () => {
@@ -489,15 +476,12 @@ const EnhancedVideoPlayer: React.FC<VideoPlayerProps> = ({
           // Handle SRT conversion
           if (isSrt(sub.url)) {
             try {
-              console.log('Converting SRT to VTT:', sub.url);
               const response = await fetch(sub.url);
               const text = await response.text();
               const vttText = srtToVtt(text);
               const blob = new Blob([vttText], { type: 'text/vtt' });
               src = URL.createObjectURL(blob);
-              console.log('SRT converted successfully');
             } catch (err) {
-              console.error('Failed to convert SRT to VTT:', err);
               continue; // Skip this subtitle
             }
           }
@@ -512,7 +496,6 @@ const EnhancedVideoPlayer: React.FC<VideoPlayerProps> = ({
             },
             false
           );
-          console.log('Added subtitle track:', sub.label);
         }
       }
 
@@ -540,7 +523,6 @@ const EnhancedVideoPlayer: React.FC<VideoPlayerProps> = ({
             }
           }
           setTextTracks(tracks);
-          console.log('Updated text tracks state:', tracks);
         }
       }, 100);
     };
@@ -555,7 +537,7 @@ const EnhancedVideoPlayer: React.FC<VideoPlayerProps> = ({
     if (playing) {
       playerRef.current.pause();
     } else {
-      playerRef.current.play()?.catch(console.error);
+      playerRef.current.play()?.catch(() => {});
     }
   }, [playing]);
 
@@ -730,7 +712,6 @@ const EnhancedVideoPlayer: React.FC<VideoPlayerProps> = ({
         setIsFullscreen(false);
       }
     } catch (error) {
-      console.error('Fullscreen error:', error);
     }
   };
 
@@ -827,7 +808,7 @@ const EnhancedVideoPlayer: React.FC<VideoPlayerProps> = ({
             time,
             dur,
             authToken
-          ).catch((err) => console.error('Error saving history:', err));
+          ).catch(() => {});
         }
       }
     }, 30000); // 30 seconds
@@ -842,7 +823,7 @@ const EnhancedVideoPlayer: React.FC<VideoPlayerProps> = ({
       const dur = playerRef.current.duration() || 0;
       if (time > 0) {
         recordWatchHistory(contentId, contentType, time, dur, authToken).catch(
-          (err) => console.error('Error saving history on pause:', err)
+          () => {}
         );
       }
     }

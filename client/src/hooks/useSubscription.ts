@@ -40,7 +40,6 @@ export function useSubscription() {
         setSubscription({ plan: 'Free', isActive: true });
       }
     } catch (err: any) {
-      console.error('Failed to fetch subscription:', err);
       // If error, default to Free plan
       setSubscription({ plan: 'Free', isActive: true });
       setError(err.message || 'Failed to fetch subscription');

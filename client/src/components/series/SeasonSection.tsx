@@ -71,7 +71,6 @@ export default function SeasonSection({
           onSeasonExpand?.(seasonNum, res.data);
         }
       } catch (error) {
-        console.error('Failed to fetch episodes', error);
         showAlert('خطا', 'در دریافت لیست قسمت‌ها خطایی رخ داد.', 'error');
       } finally {
         setLoadingSeason(null);

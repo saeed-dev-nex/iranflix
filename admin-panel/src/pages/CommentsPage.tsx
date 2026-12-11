@@ -38,6 +38,7 @@ import {
 } from '../store/slices/commentsSlice';
 import ConfirmModal from '../components/shared/ConfirmModal';
 import RefreshButton from '../components/shared/RefreshButton';
+import ListSearchPagination, { usePagedList } from '../components/shared/ListSearchPagination';
 
 const CommentsPage = () => {
   const dispatch = useAppDispatch();
@@ -106,6 +107,7 @@ const CommentsPage = () => {
         return list;
     }
   };
+  const pagedList = usePagedList(getFilteredComments(), (c) => `${c.content ?? ''} ${c.user?.username ?? ''}`);
 
   const getUnreadCount = (model: string) => {
     return list.filter((c) => c.targetModel === model && c.status === 'pending')
@@ -180,6 +182,13 @@ const CommentsPage = () => {
         </Tabs>
       </Box>
 
+      <ListSearchPagination
+        query={pagedList.query}
+        onQueryChange={pagedList.setQuery}
+        page={pagedList.page}
+        totalPages={pagedList.totalPages}
+        onPageChange={pagedList.setPage}
+      />
       <TableContainer
         component={Paper}
         sx={{ bgcolor: 'background.paper', borderRadius: 4 }}
@@ -195,7 +204,7 @@ const CommentsPage = () => {
             </TableRow>
           </TableHead>
           <TableBody>
-            {getFilteredComments().map((comment) => (
+            {pagedList.paged.map((comment) => (
               <TableRow key={comment._id}>
                 <TableCell>
                   <Stack direction='row' spacing={2} alignItems='center'>
@@ -261,7 +270,7 @@ const CommentsPage = () => {
                 </TableCell>
                 <TableCell align='left'>
                   <Tooltip title='مشاهده کامل'>
-                    <IconButton
+                    <IconButton aria-label='مشاهده'
                       color='info'
                       onClick={() =>
                         setViewModal({ open: true, comment: comment })
@@ -271,7 +280,7 @@ const CommentsPage = () => {
                     </IconButton>
                   </Tooltip>
                   <Tooltip title='تایید'>
-                    <IconButton
+                    <IconButton aria-label='تأیید'
                       color='success'
                       onClick={() => handleStatus(comment._id, 'approved')}
                       disabled={comment.status === 'approved'}
@@ -289,7 +298,7 @@ const CommentsPage = () => {
                     </IconButton>
                   </Tooltip>
                   <Tooltip title='حذف'>
-                    <IconButton
+                    <IconButton aria-label='حذف'
                       color='error'
                       onClick={() => handleDelete(comment._id)}
                     >

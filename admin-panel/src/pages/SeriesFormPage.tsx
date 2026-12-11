@@ -28,6 +28,8 @@ import { InputAdornment } from '@mui/material';
 import AITranslateButton from '../components/shared/AITranslateButton';
 import { Translate } from '@phosphor-icons/react';
 
+import { toast } from '../utils/notify';
+
 interface SeriesFormValues {
   name: string;
   original_name: string;
@@ -122,9 +124,8 @@ const SeriesFormPage = () => {
             access_level: series.access_level || 'Free',
           });
         })
-        .catch((err) => {
-          console.error(err);
-          alert('خطا در دریافت اطلاعات سریال');
+        .catch((_err) => {
+          toast.error('خطا در دریافت اطلاعات سریال');
         })
         .finally(() => setLoading(false));
     }
@@ -185,9 +186,8 @@ const SeriesFormPage = () => {
         }
         navigate('/series');
       } catch (error: any) {
-        console.error(error);
         const errorMsg = error.response?.data?.message || 'خطا در ذخیره سازی';
-        alert(errorMsg);
+        toast.error(errorMsg);
       } finally {
         setLoading(false);
       }
@@ -202,10 +202,9 @@ const SeriesFormPage = () => {
 
     try {
       const res = await axios.post(`/series/${id}/translate-people`);
-      alert(res.data.message);
+      toast.error(res.data.message);
     } catch (error: any) {
-      console.error(error);
-      alert('خطا در ترجمه اسامی');
+      toast.error('خطا در ترجمه اسامی');
     } finally {
       setTranslateLoading(false);
     }
@@ -241,14 +240,13 @@ const SeriesFormPage = () => {
                 await axios.post(`/series/${id}/sync`, {
                   autoTranslate: false,
                 });
-                alert('سریال با موفقیت همگام‌سازی شد.');
+                toast.success('سریال با موفقیت همگام‌سازی شد.');
                 // Reload data
                 await axios.get(`/series/id/${id}`);
                 // Update state (simplified for brevity, ideally refactor fetch logic)
                 window.location.reload();
               } catch (error) {
-                console.error(error);
-                alert('خطا در همگام‌سازی');
+                toast.error('خطا در همگام‌سازی');
               } finally {
                 setLoading(false);
               }

@@ -14,6 +14,8 @@ import AnalyticsChart from '../components/dashboard/AnalyticsChart';
 import DashboardTables from '../components/dashboard/DashboardTables';
 import RefreshButton from '../components/shared/RefreshButton';
 
+import { notifyError } from '../utils/notify';
+
 // Define types corresponding to the API response
 interface DashboardData {
   meta: {
@@ -46,7 +48,7 @@ const DashboardPage = () => {
       const res = await axios.get('/admin/dashboard');
       setData(res.data);
     } catch (err: any) {
-      console.error('Dashboard fetch error:', err);
+      notifyError(err);
       setError(
         err.response?.data?.message || 'دریافت اطلاعات داشبورد با خطا مواجه شد.'
       );

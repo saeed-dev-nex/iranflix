@@ -16,14 +16,59 @@ import {
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Subscription } from '@/types';
 import axios from 'axios';
-import { usePathname } from 'next/navigation';
 
 import clsx from 'clsx';
 import SearchModal from '@/components/shared/SearchModal';
 import Image from 'next/image';
 
+// Subscription display cache: survives route changes (module scope) and
+// reloads (sessionStorage) for 5 minutes, keyed by user id so an account
+// switch never shows the previous user's plan. Refetch only on auth/user
+// change or after the TTL — not on pathname change or window focus.
+const SUB_CACHE_TTL_MS = 5 * 60 * 1000;
+const SUB_CACHE_KEY = 'irflix-header-subscription';
+let subCache: { userId: string; subscription: Subscription; ts: number } | null =
+  null;
+
+function readSubCache(userId: string): Subscription | null {
+  const fresh = (entry: typeof subCache) =>
+    entry && entry.userId === userId && Date.now() - entry.ts < SUB_CACHE_TTL_MS
+      ? entry.subscription
+      : null;
+  const fromMemory = fresh(subCache);
+  if (fromMemory) return fromMemory;
+  try {
+    const raw = sessionStorage.getItem(SUB_CACHE_KEY);
+    if (raw) {
+      subCache = JSON.parse(raw);
+      return fresh(subCache);
+    }
+  } catch {
+    // sessionStorage unavailable/corrupt — fall through to a fetch.
+  }
+  return null;
+}
+
+function writeSubCache(userId: string, subscription: Subscription) {
+  subCache = { userId, subscription, ts: Date.now() };
+  try {
+    sessionStorage.setItem(SUB_CACHE_KEY, JSON.stringify(subCache));
+  } catch {
+    // Non-fatal: module cache still applies.
+  }
+}
+
+function clearSubCache() {
+  subCache = null;
+  try {
+    sessionStorage.removeItem(SUB_CACHE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 export default function Header() {
-  const { data: session } = useSession();
+  const { data: session, status } = useSession();
   const [isScrolled, setIsScrolled] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -32,7 +77,6 @@ export default function Header() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
 
-  const pathname = usePathname();
 
   useEffect(() => {
     const handleScroll = () => {
@@ -64,8 +108,10 @@ export default function Header() {
     };
   }, [showProfileMenu]);
 
-  // Sync local state with session on mount/change
+  // Sync local state with session on mount/change — unless a fresher
+  // cached fetch exists (the cache effect below applies that instead).
   useEffect(() => {
+    if (session?.user?.id && readSubCache(session.user.id)) return;
     if (session?.user?.subscription) {
       setSubscription(session.user.subscription as Subscription);
       if (session.user.subscription.endDate) {
@@ -77,41 +123,61 @@ export default function Header() {
     }
   }, [session]);
 
-  // Fetch Subscription for Header Display (and keep it updated)
-  const fetchSubscription = useCallback(async () => {
-    if (session?.user?.accessToken) {
-      try {
-        const { getMySubscription } = await import('@/lib/api');
-        const res = await getMySubscription(session.user.accessToken);
-        if (res.success && res.data) {
-          setSubscription(res.data);
-          if (res.data.endDate) {
-            const diff = new Date(res.data.endDate).getTime() - Date.now();
-            const days = Math.ceil(diff / (1000 * 60 * 60 * 24));
-            setDaysRemaining(days > 0 ? days : 0);
-          }
-        }
-      } catch (error: unknown) {
-        // If 401, token is likely expired or invalid.
-        if (axios.isAxiosError(error) && error.response?.status === 401) {
-          console.warn('Subscription fetch 401 - Session might be stale');
-          // Optional: signOut() if you want to force re-login
-        } else {
-          console.error('Failed to fetch subscription', error);
-        }
-      }
+  const applySubscription = useCallback((sub: Subscription | null) => {
+    setSubscription(sub);
+    if (sub?.endDate) {
+      const diff = new Date(sub.endDate).getTime() - Date.now();
+      const days = Math.ceil(diff / (1000 * 60 * 60 * 24));
+      setDaysRemaining(days > 0 ? days : 0);
+    } else {
+      setDaysRemaining(null);
     }
-  }, [session?.user?.accessToken]);
+  }, []);
+
+  const userId = session?.user?.id;
+  const accessToken = session?.user?.accessToken;
 
   useEffect(() => {
-    fetchSubscription();
+    if (status !== 'authenticated' || !userId || !accessToken) {
+      if (status === 'unauthenticated') {
+        clearSubCache();
+        applySubscription(null);
+      }
+      return;
+    }
 
-    // Refetch on window focus (e.g. coming back from payment)
-    const onFocus = () => fetchSubscription();
-    window.addEventListener('focus', onFocus);
+    const cached = readSubCache(userId);
+    if (cached) {
+      applySubscription(cached);
+      return;
+    }
 
-    return () => window.removeEventListener('focus', onFocus);
-  }, [session, pathname, fetchSubscription]); // Re-run on session change, route change, or if fetchSubscription changes
+    let cancelled = false;
+    (async () => {
+      try {
+        const { getMySubscription } = await import('@/lib/api');
+        const res = await getMySubscription(accessToken);
+        if (cancelled) return;
+        if (res.success && res.data) {
+          writeSubCache(userId, res.data);
+          applySubscription(res.data);
+        }
+      } catch (error: unknown) {
+        if (cancelled) return;
+        if (axios.isAxiosError(error) && error.response?.status === 401) {
+          // Token rejected: session is stale — clear state and sign out
+          // instead of leaving a logged-in header behind.
+          clearSubCache();
+          applySubscription(null);
+          void signOut({ redirect: false });
+        }
+        // Other errors: keep whatever the session already provided.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [status, userId, accessToken, applySubscription]);
 
   const getPlanColor = (plan: string) => {
     if (plan === 'Diamond') return 'text-purple-500 border-purple-500';

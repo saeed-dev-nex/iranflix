@@ -37,12 +37,15 @@ import transactionRoutes from './modules/transactions/transaction.routes.js';
 import { initSocket } from './common/services/socket.service.js';
 import { sanitizeInputs } from './common/utils/security.js';
 import { globalLimiter } from './common/middlewares/rateLimit.js';
+import widgetRoutes from './modules/widgets/widget.routes.js';
+import onboardingRoutes from './modules/onboarding/onboarding.routes.js';
+import subtitleRoutes from './modules/subtitles/subtitle.routes.js';
+import ratingRoutes from './modules/ratings/rating.routes.js';
+import logger from './common/utils/logger.js';
+import mongoose from 'mongoose';
 
 // Load env vars
 dotenv.config();
-
-// Connect to DB
-connectDB();
 
 const app = express();
 // Only trust X-Forwarded-For behind a known reverse proxy; otherwise
@@ -87,8 +90,16 @@ app.get('/', (req, res) => {
   res.send('IRFLIX Modular API Running with ES Modules 🚀');
 });
 
-import widgetRoutes from './modules/widgets/widget.routes.js';
-import onboardingRoutes from './modules/onboarding/onboarding.routes.js';
+// Health probe (audit M3): liveness + DB readiness, no internals.
+app.get('/health', (req, res) => {
+  const dbReady = mongoose.connection.readyState === 1;
+  res.status(dbReady ? 200 : 503).json({
+    success: dbReady,
+    status: dbReady ? 'ok' : 'degraded',
+    db: dbReady ? 'connected' : 'disconnected',
+    uptime: Math.round(process.uptime()),
+  });
+});
 
 // app Routes
 app.use('/api/auth', authRoutes);
@@ -114,10 +125,7 @@ app.use('/api/subscription', subscriptionRoutes);
 app.use('/api/playlists', playlistRoutes);
 app.use('/api/transactions', transactionRoutes);
 
-import subtitleRoutes from './modules/subtitles/subtitle.routes.js';
 app.use('/api/subtitles', subtitleRoutes);
-
-import ratingRoutes from './modules/ratings/rating.routes.js';
 app.use('/api/ratings', ratingRoutes);
 
 // Handle Undefined Routes
@@ -146,7 +154,7 @@ app.use((err, req, res, next) => {
 
   const isProd = process.env.NODE_ENV === 'production';
   if (err.statusCode >= 500) {
-    console.error('Server error:', err.message);
+    logger.error('Server error', err);
   }
   res.status(err.statusCode).json({
     success: false,
@@ -162,8 +170,31 @@ app.use((err, req, res, next) => {
 
 const PORT = process.env.PORT || 5000;
 
-httpServer.listen(PORT, () => {
-  console.log(
-    `🚀 Server running on port ${PORT} in ${process.env.NODE_ENV} mode. for test server http://localhost:${PORT}`
-  );
-});
+// Await DB before accepting traffic; shut down gracefully on signals.
+const start = async () => {
+  await connectDB();
+  httpServer.listen(PORT, () => {
+    logger.info(
+      `Server running on port ${PORT} in ${process.env.NODE_ENV} mode`
+    );
+  });
+};
+
+let shuttingDown = false;
+const shutdown = (signal) => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  logger.info(`${signal} received, shutting down gracefully`);
+  httpServer.close(async () => {
+    try {
+      await mongoose.connection.close();
+    } finally {
+      process.exit(0);
+    }
+  });
+  setTimeout(() => process.exit(1), 10000).unref();
+};
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
+
+start();

@@ -55,7 +55,6 @@ const OnboardingWizard = ({ onComplete }: { onComplete: () => void }) => {
           setOptions(data.data);
         }
       } catch (err) {
-        console.error(err);
       } finally {
         setLoading(false);
       }
@@ -92,7 +91,6 @@ const OnboardingWizard = ({ onComplete }: { onComplete: () => void }) => {
           setActorResults(data.data);
         }
       } catch (err) {
-        console.error(err);
       } finally {
         setIsSearching(false);
       }
@@ -106,10 +104,8 @@ const OnboardingWizard = ({ onComplete }: { onComplete: () => void }) => {
   }, [actorQuery, session]);
 
   const toggleSelection = (category: string, item: any) => {
-    // console.log('Toggling selection:', category, item);
     const current = selections[category];
     if (!current) {
-      console.error('Invalid category:', category);
       return;
     }
     const exists = current.includes(item);
@@ -126,7 +122,6 @@ const OnboardingWizard = ({ onComplete }: { onComplete: () => void }) => {
   };
 
   const handleNext = async () => {
-    // console.log('Handling Next. Step:', step, 'Selections:', selections);
     if (step === 1) {
       // Movie Genres
       if (selections.movieGenres.length < 3)
@@ -179,7 +174,6 @@ const OnboardingWizard = ({ onComplete }: { onComplete: () => void }) => {
       if (onComplete) onComplete();
       else window.location.reload();
     } catch (err) {
-      console.error(err);
     }
   };
 

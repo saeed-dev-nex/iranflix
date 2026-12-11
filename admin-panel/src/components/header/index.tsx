@@ -41,7 +41,7 @@ const Header = () => {
       }}
     >
       <Toolbar>
-        <IconButton
+        <IconButton aria-label='منو'
           color='inherit'
           edge='start'
           onClick={() => dispatch(toggleMobileSidebar())} // دیسپچ کردن اکشن

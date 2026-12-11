@@ -40,7 +40,6 @@ export default function AddToPlaylistModal({
       const res = await getMyPlaylists(session.user.accessToken);
       if (res.success) setPlaylists(res.data);
     } catch (err) {
-      console.error(err);
     } finally {
       setLoading(false);
     }
@@ -79,7 +78,6 @@ export default function AddToPlaylistModal({
         onClose();
       }, 1000);
     } catch (err: any) {
-      console.error(err);
       setMessage(
         err.response?.data?.message ||
           err.response?.message ||

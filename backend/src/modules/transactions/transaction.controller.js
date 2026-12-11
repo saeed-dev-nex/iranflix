@@ -36,6 +36,7 @@ export const createTransactionRecord = async ({
   status,
   refId,
   transactionId,
+  metaData,
 }) => {
   return await Transaction.create({
     user,
@@ -45,5 +46,6 @@ export const createTransactionRecord = async ({
     status,
     refId,
     transactionId,
+    metaData,
   });
 };

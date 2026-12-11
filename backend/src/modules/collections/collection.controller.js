@@ -3,6 +3,7 @@ import Movie from '../movies/models/movie.model.js';
 import TVSeries from '../movies/models/tvSeries.model.js';
 import AppError from '../../common/utils/AppError.js';
 import slugify from 'slugify';
+import { pickSchemaFields } from '../../common/utils/security.js';
 
 /**
  * Helper: Check if user has permission to manage collection of given type
@@ -282,7 +283,7 @@ export const getCollectionById = async (req, res, next) => {
 export const updateCollection = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const updates = req.body;
+    const updates = pickSchemaFields(Collection, req.body, ['created_by', 'slug']);
 
     const collection = await Collection.findById(id);
 

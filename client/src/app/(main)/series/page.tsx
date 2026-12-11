@@ -1,10 +1,23 @@
+import type { Metadata } from "next";
 import FilterBar from "@/components/movies/FilterBar";
 import InfiniteMovieGrid from "@/components/movies/InfiniteMovieGrid";
-import api from "@/lib/axios";
-import { ApiResponse, Movie } from "@/types";
+import { getMovies } from "@/lib/api";
+import type { Movie } from "@/types";
 
+export const metadata: Metadata = {
+  title: "سریال‌ها",
+  description: "تماشای آنلاین سریال‌های ایرانی و خارجی با زیرنویس و دوبله فارسی در IRFLIX.",
+  openGraph: {
+    title: "سریال‌ها | IRFLIX",
+    description: "تماشای آنلاین سریال‌های ایرانی و خارجی با زیرنویس و دوبله فارسی در IRFLIX.",
+    type: "website",
+    locale: "fa_IR",
+    url: "/series",
+  },
+};
+
+// Filtered by searchParams; single consistent config (no revalidate alongside).
 export const dynamic = "force-dynamic";
-export const revalidate = 0;
 
 interface SeriesPageProps {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
@@ -17,20 +30,20 @@ export default async function SeriesPage({ searchParams }: SeriesPageProps) {
   const sortBy = typeof params.sort === "string" ? params.sort : "latest";
   const year = typeof params.year === "string" ? params.year : undefined;
 
-  console.log("Series Page - Search Params:", { genreId, sortBy, year });
-
-  // Fetch series directly
-  const { data } = await api.get<ApiResponse<Movie[]>>("/series", {
-    params: {
+  let series: Movie[] = [];
+  let loadFailed = false;
+  try {
+    const res = await getMovies({
       genreId,
       sortBy,
       year,
       limit: 20,
-    },
-  });
-  const series = data?.data || [];
-
-  console.log("Series fetched:", series.length);
+      type: "series",
+    });
+    series = res?.data || [];
+  } catch {
+    loadFailed = true;
+  }
 
   return (
     <div className="bg-[#141414] min-h-screen px-4 md:px-16 py-8">
@@ -39,6 +52,12 @@ export default async function SeriesPage({ searchParams }: SeriesPageProps) {
           سریال‌ها
         </h1>
       </div>
+
+      {loadFailed && (
+        <div className="mb-8 rounded-lg border border-yellow-600/50 bg-yellow-900/30 px-4 py-3 text-center text-yellow-200">
+          در حال حاضر ارتباط با سرور برقرار نیست؛ لطفاً کمی بعد دوباره تلاش کنید.
+        </div>
+      )}
 
       <div className="mb-8">
         <FilterBar />

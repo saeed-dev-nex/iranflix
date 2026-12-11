@@ -18,6 +18,8 @@ import {
 import type { FormikProps } from 'formik';
 import axios from '../../config/axios';
 
+import { notifyError } from '../../utils/notify';
+
 interface LinkedContentCardProps {
   formik: FormikProps<any>;
 }
@@ -37,7 +39,7 @@ const LinkedContentCard: React.FC<LinkedContentCardProps> = ({ formik }) => {
       );
       setSearchOptions(res.data.data);
     } catch (err) {
-      console.error(err);
+      notifyError(err);
     } finally {
       setSearchLoading(false);
     }

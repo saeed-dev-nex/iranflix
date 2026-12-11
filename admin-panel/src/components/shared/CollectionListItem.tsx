@@ -204,7 +204,7 @@ function CollectionListItem({
             </Tooltip>
           ) : (
             <Tooltip title='ویرایش'>
-              <IconButton
+              <IconButton aria-label='ویرایش'
                 size='small'
                 onClick={() => editHandler(media.id)}
                 sx={{ color: '#00F0FF', bgcolor: 'rgba(0, 240, 255, 0.1)' }}
@@ -214,7 +214,7 @@ function CollectionListItem({
             </Tooltip>
           )}
           <Tooltip title={isArchived ? 'حذف دائمی' : 'آرشیو'}>
-            <IconButton
+            <IconButton aria-label='حذف'
               size='small'
               onClick={() => deleteHandler(media.id)}
               sx={{ color: '#FF1744', bgcolor: 'rgba(255, 23, 68, 0.1)' }}
@@ -222,7 +222,7 @@ function CollectionListItem({
               <TrashIcon size={18} />
             </IconButton>
           </Tooltip>
-          <IconButton size='small'>
+          <IconButton aria-label='بستن' size='small'>
             {expanded ? <CaretUp /> : <CaretDown />}
           </IconButton>
         </Stack>
@@ -273,7 +273,7 @@ function CollectionListItem({
                   />
                   <ListItemSecondaryAction>
                     <Tooltip title='مدیریت در صفحه ویرایش'>
-                      <IconButton
+                      <IconButton aria-label='ویرایش'
                         edge='end'
                         onClick={() => editHandler(media.id)}
                       >

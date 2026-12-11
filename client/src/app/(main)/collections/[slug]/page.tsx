@@ -33,7 +33,6 @@ const CollectionDetailsPage = () => {
           setHasMore(false);
         }
       } catch (error) {
-        console.error('Failed to fetch collection:', error);
       } finally {
         setLoading(false);
       }

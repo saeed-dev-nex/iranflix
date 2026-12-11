@@ -45,7 +45,6 @@ const HomePageClient: React.FC<HomePageClientProps> = ({ initialWidgets }) => {
           }
           setHasFetchedWithAuth(true);
         } catch (error) {
-          console.error('Error fetching authenticated widgets:', error);
         }
       }
     };

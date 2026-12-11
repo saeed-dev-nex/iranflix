@@ -38,6 +38,8 @@ import * as Yup from 'yup';
 import RefreshButton from '../components/shared/RefreshButton';
 import type { SubscriptionPlan, PlanContentAccess, PlanBonus } from '../types';
 
+import { notifyError } from '../utils/notify';
+
 interface PlanFormValues {
   name: string;
   description: string;
@@ -69,7 +71,7 @@ const PlansPage = () => {
       const { data } = await api.get('/admin/plans');
       setPlans(data.data);
     } catch (err) {
-      console.error(err);
+      notifyError(err);
     }
   };
 
@@ -133,7 +135,7 @@ const PlansPage = () => {
         fetchPlans();
         handleClose();
       } catch (err) {
-        console.error(err);
+        notifyError(err);
       }
     },
   });
@@ -380,7 +382,7 @@ const PlansPage = () => {
                         )
                       }
                     />
-                    <IconButton
+                    <IconButton aria-label='حذف'
                       color='error'
                       onClick={() => {
                         const newAccess = [

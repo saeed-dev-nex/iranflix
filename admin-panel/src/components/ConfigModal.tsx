@@ -25,6 +25,8 @@ import axios from '../config/axios';
 import ImagePicker from './ImagePicker';
 import { Trash, Plus } from '@phosphor-icons/react';
 
+import { notifyError } from '../utils/notify';
+
 interface Widget {
   _id?: string;
   type: string;
@@ -123,7 +125,7 @@ const ConfigModal: React.FC<ConfigModalProps> = ({
 
       setSearchResults(results);
     } catch (err) {
-      console.error(err);
+      notifyError(err);
     } finally {
       setLoadingSearch(false);
     }
@@ -137,7 +139,7 @@ const ConfigModal: React.FC<ConfigModalProps> = ({
       const collections = response.data.data || response.data;
       setCollectionSearchResults(collections);
     } catch (err) {
-      console.error(err);
+      notifyError(err);
     } finally {
       setLoadingSearch(false);
     }
@@ -505,7 +507,7 @@ const ConfigModal: React.FC<ConfigModalProps> = ({
                       <Typography variant='subtitle2'>
                         آیتم {index + 1}
                       </Typography>
-                      <IconButton
+                      <IconButton aria-label='حذف'
                         color='error'
                         size='small'
                         onClick={() => {

@@ -6,7 +6,8 @@ import Person from './models/person.model.js';
 import Episode from './models/episode.model.js';
 import personService from './person.service.js';
 import aiService from '../../common/services/ai.service.js';
-import { escapeRegex, pagination } from '../../common/utils/security.js';
+import { escapeRegex, pagination, pickSchemaFields, forceDraftForScopedAdmin } from '../../common/utils/security.js';
+import logger from '../../common/utils/logger.js';
 
 const catchAsync = (fn) => (req, res, next) => fn(req, res, next).catch(next);
 
@@ -276,23 +277,19 @@ export const getSeriesBySlug = catchAsync(async (req, res, next) => {
 
 // --- Manual Create Series ---
 export const createSeries = catchAsync(async (req, res, next) => {
-  // 1. Set Added By
-  req.body.added_by = req.user._id;
+  const data = forceDraftForScopedAdmin(req, pickSchemaFields(TVSeries, req.body));
+  data.added_by = req.user._id;
 
-  // 2. Generate Slug if missing
-  if (!req.body.slug && req.body.name) {
-    req.body.slug = req.body.name
+  if (!data.slug && typeof data.name === 'string') {
+    data.slug = data.name
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/(^-|-$)+/g, '');
   }
 
-  // 3. Handle TMDB ID
-  if (!req.body.tmdb_id) {
-    delete req.body.tmdb_id;
-  }
+  if (!data.tmdb_id) delete data.tmdb_id;
 
-  const newSeries = await TVSeries.create(req.body);
+  const newSeries = await TVSeries.create(data);
 
   // 4. Add to Collection if provided
   if (req.body.collectionId) {
@@ -336,18 +333,18 @@ export const updateSeries = catchAsync(async (req, res, next) => {
     );
   }
 
-  // If name changed, regenerate slug?
-  if (req.body.name && !req.body.slug) {
-    req.body.slug = req.body.name
+  const updates = pickSchemaFields(TVSeries, req.body);
+  if (typeof updates.name === 'string' && !updates.slug) {
+    updates.slug = updates.name
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/(^-|-$)+/g, '');
   }
+  if (req.user.role === 'superadmin' && req.body.assigned_admin !== undefined) {
+    updates.assigned_admin = req.body.assigned_admin;
+  }
 
-  // Protect added_by
-  delete req.body.added_by;
-
-  const series = await TVSeries.findByIdAndUpdate(req.params.id, req.body, {
+  const series = await TVSeries.findByIdAndUpdate(req.params.id, updates, {
     new: true,
     runValidators: true,
   });
@@ -810,8 +807,8 @@ export const translateSeasonsEpisodes = catchAsync(async (req, res, next) => {
 
   // Start background processing
   const io = req.app.get('io');
-  console.log('Socket IO instance:', !!io); // Debug log
-  console.log('Queue length:', queue.length); // Debug log
+  logger.info('Socket IO instance:', !!io); // Debug log
+  logger.info('Queue length:', queue.length); // Debug log
 
   const total = queue.length;
   let processed = 0;
@@ -879,7 +876,7 @@ export const translateSeasonsEpisodes = catchAsync(async (req, res, next) => {
           });
         }
       } catch (err) {
-        console.error(`Error translating item ${item.type}:`, err);
+        logger.error(`Error translating item ${item.type}:`, err);
       }
     }
 

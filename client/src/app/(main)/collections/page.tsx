@@ -17,7 +17,6 @@ const CollectionsPage = () => {
         const data = (response as any).data || response;
         setCollections(data);
       } catch (error) {
-        console.error('Failed to fetch collections:', error);
       } finally {
         setLoading(false);
       }

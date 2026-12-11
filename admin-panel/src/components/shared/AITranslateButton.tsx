@@ -3,6 +3,8 @@ import { IconButton, Tooltip, CircularProgress } from '@mui/material';
 import { Translate } from '@phosphor-icons/react';
 import axios from '../../config/axios';
 
+import { toast } from '../../utils/notify';
+
 interface AITranslateButtonProps {
   text: string;
   onTranslate: (text: string) => void;
@@ -27,8 +29,7 @@ const AITranslateButton: React.FC<AITranslateButtonProps> = ({
         onTranslate(res.data.data.translatedText);
       }
     } catch (err) {
-      console.error(err);
-      alert('خطا در ترجمه');
+      toast.error('خطا در ترجمه');
     } finally {
       setLoading(false);
     }
