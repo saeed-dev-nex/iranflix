@@ -11,6 +11,7 @@ import {
 import { calculateReferralReward } from '../users/user.service.js';
 import { issueOtp, verifyOtpCode } from '../../common/utils/otp.js';
 import logger from '../../common/utils/logger.js';
+import { createServiceFetch } from '../../common/utils/outbound.js';
 
 // JWTs carry the user's tokenVersion (`tv`) so password change/reset and
 // bans revoke outstanding tokens (audit H4). HS256 is pinned on verify.
@@ -339,7 +340,7 @@ class AuthService {
     if (!process.env.GOOGLE_CLIENT_ID) {
       throw new AppError('ورود با گوگل پیکربندی نشده است.', 503);
     }
-    const response = await fetch(
+    const response = await createServiceFetch('google')(
       `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`
     );
     const payload = await response.json().catch(() => ({}));

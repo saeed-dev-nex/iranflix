@@ -1,4 +1,6 @@
-import axios from 'axios';
+import { createServiceAxios } from '../../common/utils/outbound.js';
+
+const http = createServiceAxios('opensubtitles');
 import fs from 'fs';
 import path from 'path';
 import Movie from '../movies/models/movie.model.js';
@@ -63,7 +65,7 @@ export const searchSubtitles = async ({
     if (season_number) params.season_number = season_number;
     if (episode_number) params.episode_number = episode_number;
 
-    const response = await axios.get(`${OPENSUBTITLES_API_URL}/subtitles`, {
+    const response = await http.get(`${OPENSUBTITLES_API_URL}/subtitles`, {
       params,
       headers: {
         'Api-Key': API_KEY,
@@ -93,7 +95,7 @@ export const downloadSubtitle = async (fileId, fileName, folderPath) => {
 
   try {
     // 1. Get Download Link
-    const linkResponse = await axios.post(
+    const linkResponse = await http.post(
       `${OPENSUBTITLES_API_URL}/download`,
       {
         file_id: fileId,
@@ -112,7 +114,7 @@ export const downloadSubtitle = async (fileId, fileName, folderPath) => {
     if (!downloadUrl) throw new Error('No download URL returned');
 
     // 2. Download the file content
-    const fileResponse = await axios.get(downloadUrl, {
+    const fileResponse = await http.get(downloadUrl, {
       responseType: 'arraybuffer',
     });
 
