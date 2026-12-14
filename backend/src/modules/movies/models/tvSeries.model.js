@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { round1 } from '../../../common/utils/roundRating.js';
 
 // --- Sub-Schemas (Helper Structures) ---
 
@@ -27,7 +28,7 @@ const seasonSummarySchema = new mongoose.Schema(
     name: String,
     overview: String,
     poster_path: String, // Cloudinary URL
-    vote_average: Number,
+    vote_average: { type: Number, set: round1 },
   },
   { _id: true }
 ); // فصل‌ها می‌توانند ID داشته باشند
@@ -51,7 +52,7 @@ const tvSeriesSchema = new mongoose.Schema(
     next_air_date: Date, // تاریخ پخش قسمت بعدی
     number_of_episodes: Number,
     number_of_seasons: Number,
-    vote_average: Number,
+    vote_average: { type: Number, set: round1 },
     vote_count: Number,
 
     // IRFLIX Internal Rating

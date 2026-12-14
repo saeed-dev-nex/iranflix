@@ -13,6 +13,7 @@ import TVSeries from './models/tvSeries.model.js';
 import Episode from './models/episode.model.js';
 import slugify from 'slugify';
 import logger from '../../common/utils/logger.js';
+import { round1 } from '../../common/utils/roundRating.js';
 
 class TmdbService {
   constructor() {
@@ -344,7 +345,7 @@ class TmdbService {
       runtime: rawEn.runtime,
       adult: rawEn.adult,
       homepage: rawEn.homepage,
-      vote_average: rawEn.vote_average,
+      vote_average: round1(rawEn.vote_average),
       vote_count: rawEn.vote_count,
       popularity: rawEn.popularity,
       budget: rawEn.budget,
@@ -391,7 +392,7 @@ class TmdbService {
             overview: ep.overview,
             air_date: ep.air_date,
             runtime: ep.runtime,
-            vote_average: ep.vote_average,
+            vote_average: round1(ep.vote_average),
             vote_count: ep.vote_count,
             still_path: stillUrl,
             guest_stars: guestStarsRef,
@@ -483,17 +484,18 @@ class TmdbService {
             name: s.name,
             overview: s.overview,
             poster_path: sPoster,
-            vote_average: s.vote_average,
+            vote_average: round1(s.vote_average),
           };
         })
     );
 
     const validSeasons = seasonsSummary.filter((s) => s.vote_average > 0);
-    const calculatedVoteAverage =
+    const calculatedVoteAverage = round1(
       validSeasons.length > 0
         ? validSeasons.reduce((acc, s) => acc + s.vote_average, 0) /
           validSeasons.length
-        : rawEn.vote_average;
+        : rawEn.vote_average
+    );
 
     const series = await TVSeries.findOneAndUpdate(
       { tmdb_id: rawEn.id },

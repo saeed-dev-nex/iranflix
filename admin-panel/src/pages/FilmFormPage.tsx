@@ -87,7 +87,7 @@ const FilmFormPage = () => {
               ? movie.release_date.substring(0, 10)
               : '',
             runtime: movie.runtime || 0,
-            vote_average: movie.vote_average || 0,
+            vote_average: Math.round((movie.vote_average || 0) * 10) / 10,
             poster_path: movie.poster_path || '',
             backdrop_path: movie.backdrop_path || '',
             video_source: movie.video_source || '',
@@ -136,7 +136,10 @@ const FilmFormPage = () => {
     onSubmit: async (values) => {
       setLoading(true);
       try {
-        const payload: Partial<typeof values> = { ...values };
+        const payload: Partial<typeof values> = {
+          ...values,
+          vote_average: Math.round((values.vote_average || 0) * 10) / 10,
+        };
         // Remove empty strings for ObjectId fields
         if (!payload.assigned_admin) delete payload.assigned_admin;
         if (!payload.collectionId) delete payload.collectionId;
