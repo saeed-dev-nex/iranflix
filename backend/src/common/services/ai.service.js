@@ -24,7 +24,7 @@ import { createServiceFetch } from '../utils/outbound.js';
  *              (+ CLOUDFLARE_AI_MODEL, default llama-3.3-70b fp8 fast).
  *              Free tier 10k neurons/day.
  *   openrouter OPENROUTER_API_KEY (+ OPENROUTER_MODEL, default
- *              openrouter/free router over free models).
+ *              google/gemma-4-31b-it:free pinned for consistent Persian quality).
  *   gemini     GEMINI_API_KEY (+ GEMINI_MODEL, default
  *              gemini-flash-lite-latest). Free tier ~15 RPM / 500 RPD.
  *
@@ -150,6 +150,21 @@ export function countForeignScriptChars(text) {
     text.match(/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af]/g) || []
   ).length;
   return { latin, cjk, total: latin + cjk };
+}
+
+/**
+ * Extract the offending foreign tokens (Latin words, CJK runs) from dirty
+ * output, deduplicated, so the repair prompt can name each one explicitly:
+ * weak models ignore a generic "Persian only" instruction but respond to
+ * an explicit list of words that must be transliterated, not dropped.
+ */
+export function extractForeignTokens(text) {
+  if (typeof text !== 'string') return [];
+  const tokens =
+    text.match(
+      /[A-Za-z]+(?:['’-][A-Za-z]+)*|[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af]+/g
+    ) || [];
+  return [...new Set(tokens)].slice(0, 40);
 }
 
 /** Convert Latin / Arabic-Indic digits to Persian digits. */
@@ -280,7 +295,7 @@ export class AIService {
             name: 'openrouter',
             kind: 'openai',
             url: 'https://openrouter.ai/api/v1/chat/completions',
-            model: (env.OPENROUTER_MODEL || 'openrouter/free').trim(),
+            model: (env.OPENROUTER_MODEL || 'google/gemma-4-31b-it:free').trim(),
             headers: {
               Authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
               'HTTP-Referer': env.CLIENT_URL || 'http://localhost:3000',
@@ -654,9 +669,9 @@ export class AIService {
   /**
    * Validate that model output is Persian-script only. Weak free models
    * leak Latin fragments and even CJK characters into translations, so
-   * when foreign script is detected we make ONE repair generation call
-   * asking for a full Persian-script rewrite; if that is still not
-   * clean, the better of the two is stripped of foreign characters.
+   * when foreign script is detected we make up to two repair generation
+   * calls naming the offending tokens explicitly; if still not clean,
+   * the best candidate is stripped of foreign characters.
    * Logs counts only, never the content.
    */
   async #ensurePersianScript(value, key, context, fallback) {
@@ -669,36 +684,60 @@ export class AIService {
         `(latin=${counts.latin}, cjk=${counts.cjk}); requesting repair.`
     );
 
+    // Up to two repair generations. Each names the offending foreign
+    // tokens explicitly (generic "Persian only" instructions get ignored
+    // by weak free models, and an unnamed name tends to be dropped by
+    // the strip fallback). The second attempt is stricter still.
     let candidate = cleaned;
-    try {
-      const repairedText = await this.#generate({
-        system: `
+    let candidateCounts = counts;
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      const tokens = extractForeignTokens(candidate);
+      const tokenList = tokens.map((t) => `"${t}"`).join(', ');
+      const strict =
+        attempt === 2
+          ? `
+            6. FINAL ATTEMPT - ZERO TOLERANCE: A previous rewrite still contained foreign script. Scan your answer character by character before returning it. If ANY Latin or CJK character remains, rewrite that word in Persian letters. Returning even one foreign character is a failure.`
+          : '';
+      try {
+        const repairedText = await this.#generate({
+          system: `
             Role: You are a Persian (Farsi) editor for a movie database.
             Task: Rewrite the given text so it is written ENTIRELY in Persian script, preserving its full meaning and every detail.
 
             Strict Directives:
             1. PERSIAN SCRIPT ONLY: Inside the JSON value there must be ZERO Latin letters and ZERO characters from any other script (no Chinese/Japanese/Korean, no Cyrillic). Only Persian letters, Persian digits (۰۱۲۳۴۵۶۷۸۹), spaces and punctuation are allowed.
-            2. TRANSLITERATE EVERYTHING FOREIGN: Rewrite every remaining foreign word phonetically in Persian letters, including person names, film/series titles, place names and organizations. Examples: "Naomi Watts" -> "نائومی واتس", "Mulholland Drive" -> "جاده مالهالند", "The Impossible" -> "غیرممکن", "Paris" -> "پاریس". Never leave a name half in Latin and half in Persian.
+            2. THESE EXACT FOREIGN WORDS MUST BE TRANSLITERATED: ${tokenList}. Each one is a name or title that MUST appear in your rewrite written phonetically in Persian letters. None of them may remain in foreign script, and none may be deleted or omitted - preserve every name and its meaning. Examples: "Naomi" -> "نائومی", "Watts" -> "واتس", "Mulholland" -> "مالهالند", "Paris" -> "پاریس". Never leave a name half in Latin and half in Persian.
             3. FLUENT PERSIAN: Use natural Persian word order and grammar; fix awkward or literal phrasing while rewriting.
             4. COMPLETE: Keep the entire text. Do not summarize, shorten, omit or add facts.
-            5. OUTPUT FORMAT: strict JSON object with a single key "${key}". No explanations, no markdown.
+            5. OUTPUT FORMAT: strict JSON object with a single key "${key}". No explanations, no markdown.${strict}
             `,
-        user: `Rewrite this text entirely in Persian script:\n\n"${cleaned}"`,
-        temperature: 0.1,
-        json: true,
-      });
-      const repaired = this.#parseJsonStringField(repairedText, key, `${context} repair`);
-      if (repaired?.trim()) {
+          user: `Rewrite this text entirely in Persian script, transliterating these foreign words into Persian letters without dropping any of them: ${tokenList}\n\n"${candidate}"`,
+          temperature: 0.1,
+          json: true,
+        });
+        const repaired = this.#parseJsonStringField(
+          repairedText,
+          key,
+          `${context} repair ${attempt}`
+        );
+        if (!repaired?.trim()) break;
         const repairedCleaned = toPersianDigits(repaired).trim();
         const repairedCounts = countForeignScriptChars(repairedCleaned);
         logger.warn(
-          `AI ${context} repair finished ` +
+          `AI ${context} repair ${attempt} finished ` +
             `(latin=${repairedCounts.latin}, cjk=${repairedCounts.cjk}).`
         );
-        if (repairedCounts.total <= counts.total) candidate = repairedCleaned;
+        if (repairedCounts.total === 0) return repairedCleaned;
+        if (repairedCounts.total <= candidateCounts.total) {
+          candidate = repairedCleaned;
+          candidateCounts = repairedCounts;
+        }
+      } catch (error) {
+        logger.warn(
+          `AI ${context} repair ${attempt} failed: ${error.message}`
+        );
+        break;
       }
-    } catch (error) {
-      logger.warn(`AI ${context} repair failed: ${error.message}`);
     }
 
     const stripped = stripForeignScript(candidate);
