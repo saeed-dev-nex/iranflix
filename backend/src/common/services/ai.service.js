@@ -162,7 +162,7 @@ export function extractForeignTokens(text) {
   if (typeof text !== 'string') return [];
   const tokens =
     text.match(
-      /[A-Za-z]+(?:['’-][A-Za-z]+)*|[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af]+/g
+      /[A-Za-z]+(?:[.'’&-][A-Za-z0-9]+)*|[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af]+/g
     ) || [];
   return [...new Set(tokens)].slice(0, 40);
 }
@@ -193,6 +193,136 @@ export function isNameLikeInput(text) {
   if (!letters.length) return false;
   const latin = trimmed.match(/\p{Script=Latin}/gu) || [];
   return latin.length / letters.length > 0.5;
+}
+
+const TRANSLATION_CHUNK_CHARS = 1200;
+
+/**
+ * Split long input into translation chunks (paragraphs first, then
+ * sentences, then words) so a weak model never has to swallow a whole
+ * biography at once - long single calls are where segments silently
+ * vanish from the output.
+ */
+export function splitTextChunks(text, maxChars = TRANSLATION_CHUNK_CHARS) {
+  const trimmed = (text || '').trim();
+  if (!trimmed) return [];
+  if (trimmed.length <= maxChars) return [trimmed];
+
+  const units = [];
+  for (const paragraph of trimmed.split(/\n\s*\n/)) {
+    const para = paragraph.trim();
+    if (!para) continue;
+    if (para.length <= maxChars) {
+      units.push(para);
+      continue;
+    }
+    const sentences = para.match(/[^.!?\u061f]+[.!?\u061f]+["')\]]*\s*|[^.!?\u061f]+$/g) || [para];
+    for (const sentence of sentences) {
+      const sent = sentence.trim();
+      if (!sent) continue;
+      if (sent.length <= maxChars) {
+        units.push(sent);
+        continue;
+      }
+      let rest = sent;
+      while (rest.length > maxChars) {
+        let cut = rest.lastIndexOf(' ', maxChars);
+        if (cut < maxChars * 0.5) cut = maxChars;
+        units.push(rest.slice(0, cut).trim());
+        rest = rest.slice(cut).trim();
+      }
+      if (rest) units.push(rest);
+    }
+  }
+
+  // Pack small units together up to the chunk budget.
+  const chunks = [];
+  let current = '';
+  for (const unit of units) {
+    if (!current) {
+      current = unit;
+    } else if (current.length + 2 + unit.length <= maxChars) {
+      current += `\n\n${unit}`;
+    } else {
+      chunks.push(current);
+      current = unit;
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks;
+}
+
+/** 4-digit years mentioned in a source chunk. */
+export function extractYears(text) {
+  return [...new Set((text || '').match(/\b(?:18|19|20)\d{2}\b/g) || [])];
+}
+
+/**
+ * Completeness check for one translated chunk: Persian output must be
+ * at least ~40% of the source length and keep every year (in Persian
+ * digits). Weak models drop names, titles and whole clauses; a chunk
+ * that fails this is retried instead of silently accepted.
+ */
+export function checkChunkCompleteness(source, output) {
+  const src = (source || '').trim();
+  const out = (output || '').trim();
+  const years = extractYears(src);
+  const missingYears = years.filter((y) => !out.includes(toPersianDigits(y)));
+  const lengthRatio = src.length ? out.length / src.length : 1;
+  return {
+    ok: out.length > 0 && lengthRatio >= 0.4 && missingYears.length === 0,
+    lengthRatio,
+    missingYears,
+    yearsPresent: years.length - missingYears.length,
+  };
+}
+
+const NAME_EXPLANATION_MARKERS = [
+  'به معنای',
+  'یعنی',
+  'عبارت است از',
+  'نام و نام خانوادگی',
+  'پسوند',
+  'ریشه',
+  '->',
+  '\u2192',
+];
+
+/**
+ * A valid transliterated name is a single short line of Persian script
+ * with no explanation/etymology rambling. Weak models sometimes answer
+ * a name request with a paragraph about what the name means.
+ */
+export function isValidPersianName(value, input) {
+  if (typeof value !== 'string') return false;
+  const name = value.trim();
+  if (!name || /\n/.test(name)) return false;
+  if (name.length > Math.max(40, (input || '').trim().length * 3)) return false;
+  if (!/[\u0600-\u06ff]/.test(name)) return false;
+  if (countForeignScriptChars(name).total > 0) return false;
+  if (NAME_EXPLANATION_MARKERS.some((m) => name.includes(m))) return false;
+  // Multiple sentences = explanation, not a name (initials like
+  // "جی. کی." have no space+word after the final period pattern twice).
+  const sentenceEnds = name.match(/[.!\u061f](?=\s|$)/g) || [];
+  if (sentenceEnds.length >= 2 && name.split(/\s+/).length > 4) return false;
+  return true;
+}
+
+/**
+ * Salvage a plausible name from a rambling answer: the first short
+ * Persian segment that itself looks like a name. Null when none does.
+ */
+export function extractPlausiblePersianName(value, input) {
+  if (typeof value !== 'string') return null;
+  const segments = value
+    .split(/->|\u2192|\n|[.!\u061f]\s+/)
+    .map((seg) => seg.replace(/^[\s"«»'']+|[\s"«»'':،؛-]+$/g, '').trim())
+    .filter(Boolean);
+  for (const segment of segments) {
+    if (segment.split(/\s+/).length > 6) continue;
+    if (isValidPersianName(segment, input)) return segment;
+  }
+  return null;
 }
 
 /**
@@ -604,10 +734,11 @@ export class AIService {
    * down (circuit breaker) and are skipped until their cooldown ends.
    * Throws the last error when every provider fails or is cooling down.
    */
-  async #generate(args) {
+  async #generate(args, { exclude = [] } = {}) {
     let lastError = null;
     let attempted = 0;
     for (const provider of this.providers) {
+      if (exclude.includes(provider.name)) continue;
       const until = this.cooldownUntil.get(provider.name) || 0;
       if (until > this.now()) continue;
       attempted += 1;
@@ -616,7 +747,7 @@ export class AIService {
           provider.kind === 'gemini'
             ? await this.#callGemini(provider, args)
             : await this.#callOpenAI(provider, args);
-        return stripThinkBlocks(text);
+        return { text: stripThinkBlocks(text), provider: provider.name };
       } catch (error) {
         lastError = error;
         const cooldown = cooldownMsFor(error);
@@ -635,6 +766,17 @@ export class AIService {
       );
     }
     throw lastError;
+  }
+
+  /**
+   * Providers to skip for a repair/retry of output produced by
+   * `providerName`: the same weak model tends to repeat its mistake,
+   * so a different model should fix it. Empty when it is the only
+   * configured provider.
+   */
+  #excludeProducer(providerName) {
+    if (!providerName || this.providers.length < 2) return [];
+    return [providerName];
   }
 
   #logError(context, error) {
@@ -690,11 +832,15 @@ export class AIService {
    * Validate that model output is Persian-script only. Weak free models
    * leak Latin fragments and even CJK characters into translations, so
    * when foreign script is detected we make up to two repair generation
-   * calls naming the offending tokens explicitly; if still not clean,
-   * the best candidate is stripped of foreign characters.
+   * calls naming the offending tokens explicitly, each time skipping
+   * the provider that produced the dirty text (a different model fixes
+   * what the first one kept repeating). If foreign tokens still remain,
+   * a transliteration-only call maps each token to Persian and the
+   * forms are substituted in place - segments are never silently
+   * deleted. Stripping foreign characters is the absolute last resort.
    * Logs counts only, never the content.
    */
-  async #ensurePersianScript(value, key, context, fallback) {
+  async #ensurePersianScript(value, key, context, fallback, sourceProvider = null) {
     const cleaned = toPersianDigits(value).trim();
     const counts = countForeignScriptChars(cleaned);
     if (counts.total === 0) return cleaned;
@@ -704,12 +850,9 @@ export class AIService {
         `(latin=${counts.latin}, cjk=${counts.cjk}); requesting repair.`
     );
 
-    // Up to two repair generations. Each names the offending foreign
-    // tokens explicitly (generic "Persian only" instructions get ignored
-    // by weak free models, and an unnamed name tends to be dropped by
-    // the strip fallback). The second attempt is stricter still.
     let candidate = cleaned;
     let candidateCounts = counts;
+    let candidateProvider = sourceProvider;
     for (let attempt = 1; attempt <= 2; attempt += 1) {
       const tokens = extractForeignTokens(candidate);
       const tokenList = tokens.map((t) => `"${t}"`).join(', ');
@@ -719,8 +862,10 @@ export class AIService {
             6. FINAL ATTEMPT - ZERO TOLERANCE: A previous rewrite still contained foreign script. Scan your answer character by character before returning it. If ANY Latin or CJK character remains, rewrite that word in Persian letters. Returning even one foreign character is a failure.`
           : '';
       try {
-        const repairedText = await this.#generate({
-          system: `
+        const { text: repairedText, provider: repairProvider } =
+          await this.#generate(
+            {
+              system: `
             Role: You are a Persian (Farsi) editor for a movie database.
             Task: Rewrite the given text so it is written ENTIRELY in Persian script, preserving its full meaning and every detail.
 
@@ -731,10 +876,12 @@ export class AIService {
             4. COMPLETE: Keep the entire text. Do not summarize, shorten, omit or add facts.
             5. OUTPUT FORMAT: strict JSON object with a single key "${key}". No explanations, no markdown.${strict}
             `,
-          user: `Rewrite this text entirely in Persian script, transliterating these foreign words into Persian letters without dropping any of them: ${tokenList}\n\n"${candidate}"`,
-          temperature: 0.1,
-          json: true,
-        });
+              user: `Rewrite this text entirely in Persian script, transliterating these foreign words into Persian letters without dropping any of them: ${tokenList}\n\n"${candidate}"`,
+              temperature: 0.1,
+              json: true,
+            },
+            { exclude: this.#excludeProducer(candidateProvider) }
+          );
         const repaired = this.#parseJsonStringField(
           repairedText,
           key,
@@ -751,6 +898,7 @@ export class AIService {
         if (repairedCounts.total <= candidateCounts.total) {
           candidate = repairedCleaned;
           candidateCounts = repairedCounts;
+          candidateProvider = repairProvider;
         }
       } catch (error) {
         logger.warn(
@@ -760,6 +908,23 @@ export class AIService {
       }
     }
 
+    // No silent deletion: map each remaining foreign token to its
+    // Persian transliteration and substitute in place.
+    const substituted = await this.#substituteForeignTokens(
+      candidate,
+      context,
+      candidateProvider
+    );
+    if (substituted && countForeignScriptChars(substituted).total === 0) {
+      return substituted;
+    }
+    if (
+      substituted &&
+      countForeignScriptChars(substituted).total < candidateCounts.total
+    ) {
+      candidate = substituted;
+    }
+
     const stripped = stripForeignScript(candidate);
     // Only return the stripped text if real Persian survived; otherwise
     // the caller's original fallback is better than an empty fragment.
@@ -767,7 +932,76 @@ export class AIService {
   }
 
   /**
-   * Translate text to Persian
+   * Transliteration-only call: ask a (different) provider for a JSON
+   * map of each foreign token to its Persian form, then substitute.
+   * Returns the substituted text, or null when unusable.
+   */
+  async #substituteForeignTokens(candidate, context, candidateProvider) {
+    const tokens = extractForeignTokens(candidate);
+    if (!tokens.length) return null;
+    try {
+      const { text } = await this.#generate(
+        {
+          system: `
+            Role: You are a Persian (Farsi) transliteration tool.
+            Task: For each foreign word or title in the list, write how it is pronounced using ONLY Persian letters.
+
+            Strict Directives:
+            1. Transliterate EVERY listed item; do not skip, merge or delete any.
+            2. Values must contain ONLY Persian letters, spaces and Persian digits. Zero Latin or other-script characters.
+            3. OUTPUT FORMAT: strict JSON object mapping each exact input item to its Persian form. No explanations, no markdown.
+            Example: {"Naomi Watts": "نائومی واتس", "Mulholland Drive": "جاده مالهالند"}
+            `,
+          user: `Transliterate each of these into Persian script only: ${JSON.stringify(tokens)}`,
+          temperature: 0.1,
+          json: true,
+        },
+        { exclude: this.#excludeProducer(candidateProvider) }
+      );
+      let map = null;
+      try {
+        const parsed = this.#parseJson(text);
+        map = parsed?.transliterations || parsed;
+      } catch {
+        map = null;
+      }
+      if (!map || typeof map !== 'object') return null;
+
+      let result = candidate;
+      let replaced = 0;
+      // Longest first so "TheDailyBugle.net" wins over its fragments.
+      for (const token of [...tokens].sort((a, b) => b.length - a.length)) {
+        const persian = map[token];
+        if (
+          typeof persian !== 'string' ||
+          !persian.trim() ||
+          countForeignScriptChars(persian).total > 0 ||
+          !/[\u0600-\u06ff]/.test(persian)
+        ) {
+          continue;
+        }
+        const next = result.split(token).join(persian.trim());
+        if (next !== result) replaced += 1;
+        result = next;
+      }
+      if (!replaced) return null;
+      logger.warn(
+        `AI ${context}: substituted Persian transliteration for ` +
+          `${replaced}/${tokens.length} foreign token(s) instead of deleting them.`
+      );
+      return toPersianDigits(result).trim();
+    } catch (error) {
+      logger.warn(
+        `AI ${context} token transliteration failed: ${error.message}`
+      );
+      return null;
+    }
+  }
+
+  /**
+   * Translate text to Persian. Long input is chunked (paragraphs, then
+   * sentences) and each chunk is completeness-checked, so segments a
+   * weak model cannot handle are retried instead of silently deleted.
    * @param {string} text - Text to translate
    * @returns {Promise<string>} - Translated text
    */
@@ -779,8 +1013,29 @@ export class AIService {
     if (isNameLikeInput(text)) return this.generatePersianName(text.trim());
 
     try {
-      const translatedText = await this.#generate({
-        system: `
+      const chunks = splitTextChunks(text);
+      const translated = [];
+      for (const chunk of chunks) {
+        translated.push(await this.#translateChunk(chunk));
+      }
+      return translated.join('\n\n');
+    } catch (error) {
+      this.#logError('AI Translation', error);
+      // Fallback to original text on error
+      return text;
+    }
+  }
+
+  /** Translate one chunk, retrying once when it comes back incomplete. */
+  async #translateChunk(chunk) {
+    let best = null;
+    let exclude = [];
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      let generated;
+      try {
+        generated = await this.#generate(
+          {
+            system: `
             Role: You are a professional Persian (Farsi) translator for a movie database.
             Task: Translate the following English biography/synopsis into fluent, natural, engaging Persian, as written for a Persian streaming platform (VOD).
 
@@ -788,30 +1043,62 @@ export class AIService {
             1. PERSIAN SCRIPT ONLY: Inside the JSON value there must be ZERO Latin letters and ZERO characters from any other script (no Chinese/Japanese/Korean, no Cyrillic). Only Persian letters, Persian digits (۰۱۲۳۴۵۶۷۸۹), spaces and punctuation are allowed. Before answering, re-read your translation and rewrite any word that is not in Persian script.
             2. TRANSLITERATE EVERY PROPER NOUN: Every person name, film/series title, place name and organization must be written phonetically in Persian letters, using its standard Persian spelling when one exists. Examples: "Naomi Watts" -> "نائومی واتس", "Alejandro González Iñárritu" -> "آلخاندرو گونزالز اینیاریتو", "Mulholland Drive" -> "جاده مالهالند", "The Impossible" -> "غیرممکن", "Paris" -> "پاریس". Never leave a title or name in English, and never mix scripts inside one name.
             3. NATURAL PERSIAN: Translate the meaning with natural Persian word order and grammar, not word-by-word. Avoid awkward literal phrasing; the result must read as if originally written in Persian.
-            4. COMPLETE TRANSLATION: Translate the ENTIRE input, sentence by sentence. Never summarize, shorten, omit or truncate any part.
+            4. COMPLETE TRANSLATION: Translate the ENTIRE input, sentence by sentence. Never summarize, shorten, omit or truncate any part - every name, title, date and clause in the source must appear in the translation.
             5. NO ADDED FACTS: Do not add biographical details, explanations or opinions that are not in the source text. No web search, no external tools.
             6. NUMBERS AND DATES: Write all numbers and dates with Persian digits (for example ۱۹۶۸, ۲۱).
             7. OUTPUT FORMAT: strict JSON object with a single key "persian_text". No explanations, no markdown.
 
             Example Output: {"persian_text": "نائومی واتس (زادهٔ ۲۸ سپتامبر ۱۹۶۸) بازیگر بریتانیایی است که برای بازی در فیلم «جاده مالهالند» به شهرت جهانی رسید."}
             `,
-        user: `Translate this text completely into Persian script only:\n\n"${text}"`,
-        temperature: 0.2,
-        json: true,
-      });
+            user: `Translate this text completely into Persian script only:\n\n"${chunk}"`,
+            temperature: 0.2,
+            json: true,
+          },
+          { exclude }
+        );
+      } catch (error) {
+        if (best) break;
+        if (attempt === 2) throw error;
+        exclude = [];
+        continue;
+      }
 
       const persian = this.#parseJsonStringField(
-        translatedText,
+        generated.text,
         'persian_text',
         'translation'
       );
-      if (!persian?.trim()) return text;
-      return this.#ensurePersianScript(persian, 'persian_text', 'translation', text);
-    } catch (error) {
-      this.#logError('AI Translation', error);
-      // Fallback to original text on error
-      return text;
+      const cleaned = persian?.trim()
+        ? await this.#ensurePersianScript(
+            persian,
+            'persian_text',
+            'translation',
+            chunk,
+            generated.provider
+          )
+        : '';
+      const check = checkChunkCompleteness(chunk, cleaned);
+      const candidate = { text: cleaned, check };
+      if (
+        !best ||
+        (check.ok && !best.check.ok) ||
+        check.yearsPresent > best.check.yearsPresent ||
+        (check.yearsPresent === best.check.yearsPresent &&
+          check.lengthRatio > best.check.lengthRatio)
+      ) {
+        best = candidate;
+      }
+      if (check.ok) return cleaned;
+      logger.warn(
+        `AI translation chunk incomplete (length ratio ` +
+          `${check.lengthRatio.toFixed(2)}, missing years ` +
+          `${check.missingYears.length}); ` +
+          (attempt === 1 ? 'retrying chunk.' : 'keeping best attempt.')
+      );
+      // A different model may complete what this one dropped.
+      exclude = this.#excludeProducer(generated.provider);
     }
+    return best?.text?.trim() ? best.text : chunk;
   }
 
   /**
@@ -823,24 +1110,27 @@ export class AIService {
     if (!this.hasProviders) return name;
     if (!name) return '';
 
-    const isCleanPersian = (value) =>
-      typeof value === 'string' &&
-      /[\u0600-\u06ff]/.test(value) &&
-      countForeignScriptChars(value).total === 0;
-
     const first = await this.#generatePersianNameAttempt(name, false);
-    if (isCleanPersian(first)) return first;
+    if (isValidPersianName(first, name)) return first.trim();
     if (first === null) return name; // every provider failed; do not hammer them
 
-    // The model echoed the Latin spelling (or repair/strip left
-    // nothing): retry once asking for sound-by-sound phonetic
-    // spelling, which weak models follow better than "transliterate".
+    // The model echoed the Latin spelling, or answered with explanation
+    // rambling about the name's meaning instead of the name itself:
+    // retry once with a strict phonetic-spelling prompt.
     logger.warn(
-      'AI name generation still contained Latin after repair; ' +
-        'retrying with phonetic spelling prompt.'
+      'AI name generation was not a clean Persian name; ' +
+        'retrying with strict phonetic spelling prompt.'
     );
     const second = await this.#generatePersianNameAttempt(name, true);
-    return isCleanPersian(second) ? second : name;
+    if (isValidPersianName(second, name)) return second.trim();
+
+    // Last resort: salvage a plausible name segment from either
+    // rambling answer rather than returning the whole explanation.
+    const salvaged =
+      extractPlausiblePersianName(second, name) ||
+      extractPlausiblePersianName(first, name);
+    if (salvaged) return salvaged;
+    return name;
   }
 
   /**
@@ -850,6 +1140,7 @@ export class AIService {
    */
   async #generatePersianNameAttempt(name, phoneticRetry) {
     try {
+      const maxChars = Math.max(40, name.trim().length * 3);
       const system = phoneticRetry
         ? `
             Role: You are a Persian (Farsi) phonetic spelling tool.
@@ -858,8 +1149,9 @@ export class AIService {
             Strict Directives:
             1. PERSIAN SCRIPT ONLY: Inside the JSON value there must be ZERO Latin letters and ZERO characters from any other script. Only Persian letters and spaces are allowed.
             2. NEVER copy the Latin spelling, and NEVER return the input unchanged. Convert every sound: for example the sounds "nah-OH-mee WAHTS" are written "نائومی واتس".
-            3. Write the FULL name, every part, in Persian letters. No explanations, no biography, nothing but the Persian name.
-            4. OUTPUT FORMAT: strict JSON object with a single key "persian_name".
+            3. Write the FULL name, every part, in Persian letters, on ONE line, at most ${maxChars} characters.
+            4. ONLY THE NAME: No explanation, no meaning, no etymology, no biography, no sentences about the name. If you write anything besides the name itself, the answer is rejected.
+            5. OUTPUT FORMAT: strict JSON object with a single key "persian_name".
             `
         : `
             Role: You are a strict Persian (Farsi) transliteration tool for a movie database.
@@ -870,7 +1162,7 @@ export class AIService {
             2. NEVER return the input unchanged and NEVER copy its Latin spelling. Even when a name looks untranslatable, spell its pronunciation with Persian letters.
             3. PHONETIC ACCURACY: Transliterate based on the name's actual pronunciation in its original language, including accented letters (é, í, ñ, ü) by their sound.
             4. NO BIO/FACTS: Do not provide any information about the person.
-            5. NO EXPLANATIONS: Do not say "Translation: " or "Here is...". Return purely the Persian name.
+            5. NO EXPLANATIONS: Do not say "Translation: " or "Here is...". Return purely the Persian name on one line - no meaning, no etymology, no sentences about the name.
             6. OUTPUT FORMAT: strict JSON object with a single key "persian_name".
 
             Example Input: "Naomi Watts"
@@ -887,7 +1179,7 @@ export class AIService {
       const user = phoneticRetry
         ? `Pronounce this name sound by sound and write only those sounds in Persian letters: "${name}"`
         : `Transliterate this full name into Persian script only: "${name}"`;
-      const translatedText = await this.#generate({
+      const generated = await this.#generate({
         system,
         user,
         temperature: 0.1,
@@ -895,12 +1187,18 @@ export class AIService {
       });
 
       const persian = this.#parseJsonStringField(
-        translatedText,
+        generated.text,
         'persian_name',
         'name generation'
       );
       if (!persian?.trim()) return name;
-      return this.#ensurePersianScript(persian, 'persian_name', 'name generation', name);
+      return this.#ensurePersianScript(
+        persian,
+        'persian_name',
+        'name generation',
+        name,
+        generated.provider
+      );
     } catch (error) {
       this.#logError('AI Name Generation', error);
       return null;
@@ -930,7 +1228,7 @@ export class AIService {
     `;
 
     try {
-      const text = await this.#generate({
+      const { text } = await this.#generate({
         user: prompt,
         temperature: 0.7,
         json: false,
@@ -973,7 +1271,7 @@ export class AIService {
     `;
 
     try {
-      const text = await this.#generate({
+      const { text } = await this.#generate({
         system: 'You are an expert movie recommender. Output strictly JSON.',
         user: prompt,
         temperature: 0.1,
