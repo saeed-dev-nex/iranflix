@@ -24,7 +24,7 @@ import { createServiceFetch } from '../utils/outbound.js';
  *              (+ CLOUDFLARE_AI_MODEL, default llama-3.3-70b fp8 fast).
  *              Free tier 10k neurons/day.
  *   openrouter OPENROUTER_API_KEY (+ OPENROUTER_MODEL, default
- *              openrouter/free router over free models).
+ *              google/gemma-4-31b-it:free pinned for consistent Persian quality).
  *   gemini     GEMINI_API_KEY (+ GEMINI_MODEL, default
  *              gemini-flash-lite-latest). Free tier ~15 RPM / 500 RPD.
  *
@@ -152,12 +152,47 @@ export function countForeignScriptChars(text) {
   return { latin, cjk, total: latin + cjk };
 }
 
+/**
+ * Extract the offending foreign tokens (Latin words, CJK runs) from dirty
+ * output, deduplicated, so the repair prompt can name each one explicitly:
+ * weak models ignore a generic "Persian only" instruction but respond to
+ * an explicit list of words that must be transliterated, not dropped.
+ */
+export function extractForeignTokens(text) {
+  if (typeof text !== 'string') return [];
+  const tokens =
+    text.match(
+      /[A-Za-z]+(?:['’-][A-Za-z]+)*|[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af]+/g
+    ) || [];
+  return [...new Set(tokens)].slice(0, 40);
+}
+
 /** Convert Latin / Arabic-Indic digits to Persian digits. */
 export function toPersianDigits(text) {
   if (typeof text !== 'string') return text;
   return text
     .replace(/[0-9]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)])
     .replace(/[\u0660-\u0669]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d.charCodeAt(0) - 0x0660]);
+}
+
+
+/**
+ * Heuristic: is this input a person's name rather than a sentence?
+ * The admin translate endpoint sends everything through
+ * translateToPersian, and weak free models echo a short Latin name
+ * back unchanged instead of transliterating it. Name-like input is
+ * routed to the dedicated transliteration path instead.
+ */
+export function isNameLikeInput(text) {
+  if (typeof text !== 'string') return false;
+  const trimmed = text.trim();
+  if (!trimmed || trimmed.length > 60) return false;
+  if (/[.!?\u061f]/.test(trimmed)) return false;
+  if (trimmed.split(/\s+/).length > 5) return false;
+  const letters = trimmed.match(/\p{L}/gu) || [];
+  if (!letters.length) return false;
+  const latin = trimmed.match(/\p{Script=Latin}/gu) || [];
+  return latin.length / letters.length > 0.5;
 }
 
 /**
@@ -280,7 +315,7 @@ export class AIService {
             name: 'openrouter',
             kind: 'openai',
             url: 'https://openrouter.ai/api/v1/chat/completions',
-            model: (env.OPENROUTER_MODEL || 'openrouter/free').trim(),
+            model: (env.OPENROUTER_MODEL || 'google/gemma-4-31b-it:free').trim(),
             headers: {
               Authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
               'HTTP-Referer': env.CLIENT_URL || 'http://localhost:3000',
@@ -654,9 +689,9 @@ export class AIService {
   /**
    * Validate that model output is Persian-script only. Weak free models
    * leak Latin fragments and even CJK characters into translations, so
-   * when foreign script is detected we make ONE repair generation call
-   * asking for a full Persian-script rewrite; if that is still not
-   * clean, the better of the two is stripped of foreign characters.
+   * when foreign script is detected we make up to two repair generation
+   * calls naming the offending tokens explicitly; if still not clean,
+   * the best candidate is stripped of foreign characters.
    * Logs counts only, never the content.
    */
   async #ensurePersianScript(value, key, context, fallback) {
@@ -669,36 +704,60 @@ export class AIService {
         `(latin=${counts.latin}, cjk=${counts.cjk}); requesting repair.`
     );
 
+    // Up to two repair generations. Each names the offending foreign
+    // tokens explicitly (generic "Persian only" instructions get ignored
+    // by weak free models, and an unnamed name tends to be dropped by
+    // the strip fallback). The second attempt is stricter still.
     let candidate = cleaned;
-    try {
-      const repairedText = await this.#generate({
-        system: `
+    let candidateCounts = counts;
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      const tokens = extractForeignTokens(candidate);
+      const tokenList = tokens.map((t) => `"${t}"`).join(', ');
+      const strict =
+        attempt === 2
+          ? `
+            6. FINAL ATTEMPT - ZERO TOLERANCE: A previous rewrite still contained foreign script. Scan your answer character by character before returning it. If ANY Latin or CJK character remains, rewrite that word in Persian letters. Returning even one foreign character is a failure.`
+          : '';
+      try {
+        const repairedText = await this.#generate({
+          system: `
             Role: You are a Persian (Farsi) editor for a movie database.
             Task: Rewrite the given text so it is written ENTIRELY in Persian script, preserving its full meaning and every detail.
 
             Strict Directives:
             1. PERSIAN SCRIPT ONLY: Inside the JSON value there must be ZERO Latin letters and ZERO characters from any other script (no Chinese/Japanese/Korean, no Cyrillic). Only Persian letters, Persian digits (۰۱۲۳۴۵۶۷۸۹), spaces and punctuation are allowed.
-            2. TRANSLITERATE EVERYTHING FOREIGN: Rewrite every remaining foreign word phonetically in Persian letters, including person names, film/series titles, place names and organizations. Examples: "Naomi Watts" -> "نائومی واتس", "Mulholland Drive" -> "جاده مالهالند", "The Impossible" -> "غیرممکن", "Paris" -> "پاریس". Never leave a name half in Latin and half in Persian.
+            2. THESE EXACT FOREIGN WORDS MUST BE TRANSLITERATED: ${tokenList}. Each one is a name or title that MUST appear in your rewrite written phonetically in Persian letters. None of them may remain in foreign script, and none may be deleted or omitted - preserve every name and its meaning. Examples: "Naomi" -> "نائومی", "Watts" -> "واتس", "Mulholland" -> "مالهالند", "Paris" -> "پاریس". Never leave a name half in Latin and half in Persian.
             3. FLUENT PERSIAN: Use natural Persian word order and grammar; fix awkward or literal phrasing while rewriting.
             4. COMPLETE: Keep the entire text. Do not summarize, shorten, omit or add facts.
-            5. OUTPUT FORMAT: strict JSON object with a single key "${key}". No explanations, no markdown.
+            5. OUTPUT FORMAT: strict JSON object with a single key "${key}". No explanations, no markdown.${strict}
             `,
-        user: `Rewrite this text entirely in Persian script:\n\n"${cleaned}"`,
-        temperature: 0.1,
-        json: true,
-      });
-      const repaired = this.#parseJsonStringField(repairedText, key, `${context} repair`);
-      if (repaired?.trim()) {
+          user: `Rewrite this text entirely in Persian script, transliterating these foreign words into Persian letters without dropping any of them: ${tokenList}\n\n"${candidate}"`,
+          temperature: 0.1,
+          json: true,
+        });
+        const repaired = this.#parseJsonStringField(
+          repairedText,
+          key,
+          `${context} repair ${attempt}`
+        );
+        if (!repaired?.trim()) break;
         const repairedCleaned = toPersianDigits(repaired).trim();
         const repairedCounts = countForeignScriptChars(repairedCleaned);
         logger.warn(
-          `AI ${context} repair finished ` +
+          `AI ${context} repair ${attempt} finished ` +
             `(latin=${repairedCounts.latin}, cjk=${repairedCounts.cjk}).`
         );
-        if (repairedCounts.total <= counts.total) candidate = repairedCleaned;
+        if (repairedCounts.total === 0) return repairedCleaned;
+        if (repairedCounts.total <= candidateCounts.total) {
+          candidate = repairedCleaned;
+          candidateCounts = repairedCounts;
+        }
+      } catch (error) {
+        logger.warn(
+          `AI ${context} repair ${attempt} failed: ${error.message}`
+        );
+        break;
       }
-    } catch (error) {
-      logger.warn(`AI ${context} repair failed: ${error.message}`);
     }
 
     const stripped = stripForeignScript(candidate);
@@ -715,6 +774,9 @@ export class AIService {
   async translateToPersian(text) {
     if (!this.hasProviders) return text;
     if (!text || text.trim().length === 0) return '';
+    // A bare name sent through the translation prompt gets echoed back
+    // in Latin by weak models; transliteration has its own prompt.
+    if (isNameLikeInput(text)) return this.generatePersianName(text.trim());
 
     try {
       const translatedText = await this.#generate({
@@ -761,25 +823,73 @@ export class AIService {
     if (!this.hasProviders) return name;
     if (!name) return '';
 
+    const isCleanPersian = (value) =>
+      typeof value === 'string' &&
+      /[\u0600-\u06ff]/.test(value) &&
+      countForeignScriptChars(value).total === 0;
+
+    const first = await this.#generatePersianNameAttempt(name, false);
+    if (isCleanPersian(first)) return first;
+    if (first === null) return name; // every provider failed; do not hammer them
+
+    // The model echoed the Latin spelling (or repair/strip left
+    // nothing): retry once asking for sound-by-sound phonetic
+    // spelling, which weak models follow better than "transliterate".
+    logger.warn(
+      'AI name generation still contained Latin after repair; ' +
+        'retrying with phonetic spelling prompt.'
+    );
+    const second = await this.#generatePersianNameAttempt(name, true);
+    return isCleanPersian(second) ? second : name;
+  }
+
+  /**
+   * One transliteration attempt. Returns the Persian-script result
+   * (possibly the original name when repair/strip could not clean it),
+   * or null when generation itself failed on every provider.
+   */
+  async #generatePersianNameAttempt(name, phoneticRetry) {
     try {
-      const translatedText = await this.#generate({
-        system: `
+      const system = phoneticRetry
+        ? `
+            Role: You are a Persian (Farsi) phonetic spelling tool.
+            Task: Say the input name out loud in your head, sound by sound, then write ONLY those sounds using Persian letters.
+
+            Strict Directives:
+            1. PERSIAN SCRIPT ONLY: Inside the JSON value there must be ZERO Latin letters and ZERO characters from any other script. Only Persian letters and spaces are allowed.
+            2. NEVER copy the Latin spelling, and NEVER return the input unchanged. Convert every sound: for example the sounds "nah-OH-mee WAHTS" are written "نائومی واتس".
+            3. Write the FULL name, every part, in Persian letters. No explanations, no biography, nothing but the Persian name.
+            4. OUTPUT FORMAT: strict JSON object with a single key "persian_name".
+            `
+        : `
             Role: You are a strict Persian (Farsi) transliteration tool for a movie database.
             Task: Write the FULL input name phonetically in Persian letters, using its standard Persian spelling when one exists.
 
             Strict Directives:
             1. PERSIAN SCRIPT ONLY: Inside the JSON value there must be ZERO Latin letters and ZERO characters from any other script. Only Persian letters and spaces are allowed. Never mix scripts inside one name: every part of the name, first and last, must be in Persian letters.
-            2. PHONETIC ACCURACY: Transliterate based on the name's actual pronunciation in its original language.
-            3. NO BIO/FACTS: Do not provide any information about the person.
-            4. NO EXPLANATIONS: Do not say "Translation: " or "Here is...". Return purely the Persian name.
-            5. OUTPUT FORMAT: strict JSON object with a single key "persian_name".
+            2. NEVER return the input unchanged and NEVER copy its Latin spelling. Even when a name looks untranslatable, spell its pronunciation with Persian letters.
+            3. PHONETIC ACCURACY: Transliterate based on the name's actual pronunciation in its original language, including accented letters (é, í, ñ, ü) by their sound.
+            4. NO BIO/FACTS: Do not provide any information about the person.
+            5. NO EXPLANATIONS: Do not say "Translation: " or "Here is...". Return purely the Persian name.
+            6. OUTPUT FORMAT: strict JSON object with a single key "persian_name".
 
             Example Input: "Naomi Watts"
             Example Output: {"persian_name": "نائومی واتس"}
             Example Input: "Daniel Gillies"
             Example Output: {"persian_name": "دنیل گیلیز"}
-            `,
-        user: `Transliterate this full name into Persian script only: "${name}"`,
+            Example Input: "Alejandro González Iñárritu"
+            Example Output: {"persian_name": "آلخاندرو گونزالز اینیاریتو"}
+            Example Input: "Timothée Chalamet"
+            Example Output: {"persian_name": "تیموتی شالامه"}
+            Example Input: "Saoirse Ronan"
+            Example Output: {"persian_name": "سیرشا رونان"}
+            `;
+      const user = phoneticRetry
+        ? `Pronounce this name sound by sound and write only those sounds in Persian letters: "${name}"`
+        : `Transliterate this full name into Persian script only: "${name}"`;
+      const translatedText = await this.#generate({
+        system,
+        user,
         temperature: 0.1,
         json: true,
       });
@@ -793,7 +903,7 @@ export class AIService {
       return this.#ensurePersianScript(persian, 'persian_name', 'name generation', name);
     } catch (error) {
       this.#logError('AI Name Generation', error);
-      return name;
+      return null;
     }
   }
 
