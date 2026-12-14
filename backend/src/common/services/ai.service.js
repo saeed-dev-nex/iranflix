@@ -175,6 +175,26 @@ export function toPersianDigits(text) {
     .replace(/[\u0660-\u0669]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d.charCodeAt(0) - 0x0660]);
 }
 
+
+/**
+ * Heuristic: is this input a person's name rather than a sentence?
+ * The admin translate endpoint sends everything through
+ * translateToPersian, and weak free models echo a short Latin name
+ * back unchanged instead of transliterating it. Name-like input is
+ * routed to the dedicated transliteration path instead.
+ */
+export function isNameLikeInput(text) {
+  if (typeof text !== 'string') return false;
+  const trimmed = text.trim();
+  if (!trimmed || trimmed.length > 60) return false;
+  if (/[.!?\u061f]/.test(trimmed)) return false;
+  if (trimmed.split(/\s+/).length > 5) return false;
+  const letters = trimmed.match(/\p{L}/gu) || [];
+  if (!letters.length) return false;
+  const latin = trimmed.match(/\p{Script=Latin}/gu) || [];
+  return latin.length / letters.length > 0.5;
+}
+
 /**
  * Best-effort cleanup when even the repair pass leaves foreign script
  * behind: drop Latin/CJK characters and tidy the spacing/punctuation
@@ -754,6 +774,9 @@ export class AIService {
   async translateToPersian(text) {
     if (!this.hasProviders) return text;
     if (!text || text.trim().length === 0) return '';
+    // A bare name sent through the translation prompt gets echoed back
+    // in Latin by weak models; transliteration has its own prompt.
+    if (isNameLikeInput(text)) return this.generatePersianName(text.trim());
 
     try {
       const translatedText = await this.#generate({
@@ -800,25 +823,73 @@ export class AIService {
     if (!this.hasProviders) return name;
     if (!name) return '';
 
+    const isCleanPersian = (value) =>
+      typeof value === 'string' &&
+      /[\u0600-\u06ff]/.test(value) &&
+      countForeignScriptChars(value).total === 0;
+
+    const first = await this.#generatePersianNameAttempt(name, false);
+    if (isCleanPersian(first)) return first;
+    if (first === null) return name; // every provider failed; do not hammer them
+
+    // The model echoed the Latin spelling (or repair/strip left
+    // nothing): retry once asking for sound-by-sound phonetic
+    // spelling, which weak models follow better than "transliterate".
+    logger.warn(
+      'AI name generation still contained Latin after repair; ' +
+        'retrying with phonetic spelling prompt.'
+    );
+    const second = await this.#generatePersianNameAttempt(name, true);
+    return isCleanPersian(second) ? second : name;
+  }
+
+  /**
+   * One transliteration attempt. Returns the Persian-script result
+   * (possibly the original name when repair/strip could not clean it),
+   * or null when generation itself failed on every provider.
+   */
+  async #generatePersianNameAttempt(name, phoneticRetry) {
     try {
-      const translatedText = await this.#generate({
-        system: `
+      const system = phoneticRetry
+        ? `
+            Role: You are a Persian (Farsi) phonetic spelling tool.
+            Task: Say the input name out loud in your head, sound by sound, then write ONLY those sounds using Persian letters.
+
+            Strict Directives:
+            1. PERSIAN SCRIPT ONLY: Inside the JSON value there must be ZERO Latin letters and ZERO characters from any other script. Only Persian letters and spaces are allowed.
+            2. NEVER copy the Latin spelling, and NEVER return the input unchanged. Convert every sound: for example the sounds "nah-OH-mee WAHTS" are written "نائومی واتس".
+            3. Write the FULL name, every part, in Persian letters. No explanations, no biography, nothing but the Persian name.
+            4. OUTPUT FORMAT: strict JSON object with a single key "persian_name".
+            `
+        : `
             Role: You are a strict Persian (Farsi) transliteration tool for a movie database.
             Task: Write the FULL input name phonetically in Persian letters, using its standard Persian spelling when one exists.
 
             Strict Directives:
             1. PERSIAN SCRIPT ONLY: Inside the JSON value there must be ZERO Latin letters and ZERO characters from any other script. Only Persian letters and spaces are allowed. Never mix scripts inside one name: every part of the name, first and last, must be in Persian letters.
-            2. PHONETIC ACCURACY: Transliterate based on the name's actual pronunciation in its original language.
-            3. NO BIO/FACTS: Do not provide any information about the person.
-            4. NO EXPLANATIONS: Do not say "Translation: " or "Here is...". Return purely the Persian name.
-            5. OUTPUT FORMAT: strict JSON object with a single key "persian_name".
+            2. NEVER return the input unchanged and NEVER copy its Latin spelling. Even when a name looks untranslatable, spell its pronunciation with Persian letters.
+            3. PHONETIC ACCURACY: Transliterate based on the name's actual pronunciation in its original language, including accented letters (é, í, ñ, ü) by their sound.
+            4. NO BIO/FACTS: Do not provide any information about the person.
+            5. NO EXPLANATIONS: Do not say "Translation: " or "Here is...". Return purely the Persian name.
+            6. OUTPUT FORMAT: strict JSON object with a single key "persian_name".
 
             Example Input: "Naomi Watts"
             Example Output: {"persian_name": "نائومی واتس"}
             Example Input: "Daniel Gillies"
             Example Output: {"persian_name": "دنیل گیلیز"}
-            `,
-        user: `Transliterate this full name into Persian script only: "${name}"`,
+            Example Input: "Alejandro González Iñárritu"
+            Example Output: {"persian_name": "آلخاندرو گونزالز اینیاریتو"}
+            Example Input: "Timothée Chalamet"
+            Example Output: {"persian_name": "تیموتی شالامه"}
+            Example Input: "Saoirse Ronan"
+            Example Output: {"persian_name": "سیرشا رونان"}
+            `;
+      const user = phoneticRetry
+        ? `Pronounce this name sound by sound and write only those sounds in Persian letters: "${name}"`
+        : `Transliterate this full name into Persian script only: "${name}"`;
+      const translatedText = await this.#generate({
+        system,
+        user,
         temperature: 0.1,
         json: true,
       });
@@ -832,7 +903,7 @@ export class AIService {
       return this.#ensurePersianScript(persian, 'persian_name', 'name generation', name);
     } catch (error) {
       this.#logError('AI Name Generation', error);
-      return name;
+      return null;
     }
   }
 
