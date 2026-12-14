@@ -53,6 +53,89 @@ export function stripThinkBlocks(text) {
   return text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
 }
 
+/**
+ * Parse a JSON string starting at text[start] (the opening quote),
+ * tolerating truncation: when the string is unterminated, returns what
+ * was accumulated up to the end, dropping a trailing partial escape.
+ * Returns { value, next, terminated } or null when start is not a quote.
+ */
+function parseJsonStringLoose(text, start) {
+  if (text[start] !== '"') return null;
+  let value = '';
+  let i = start + 1;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '"') return { value, next: i + 1, terminated: true };
+    if (ch === '\\') {
+      const esc = text[i + 1];
+      if (esc === undefined) break; // trailing partial escape: drop it
+      const simple = { '"': '"', '\\': '\\', '/': '/', b: '\b', f: '\f', n: '\n', r: '\r', t: '\t' };
+      if (esc in simple) {
+        value += simple[esc];
+        i += 2;
+        continue;
+      }
+      if (esc === 'u') {
+        const hex = text.slice(i + 2, i + 6);
+        if (!/^[0-9a-fA-F]{4}$/.test(hex)) break; // partial \u escape
+        value += String.fromCharCode(parseInt(hex, 16));
+        i += 6;
+        continue;
+      }
+      // Unknown escape: keep the escaped char as-is.
+      value += esc;
+      i += 2;
+      continue;
+    }
+    value += ch;
+    i += 1;
+  }
+  return { value, next: i, terminated: false };
+}
+
+/** Index just past `"key"\s*:` in text, or -1. */
+function jsonFieldValueStart(text, key) {
+  const match = new RegExp(`"${key}"\\s*:`).exec(text);
+  if (!match) return -1;
+  let i = match.index + match[0].length;
+  while (i < text.length && /\s/.test(text[i])) i += 1;
+  return i;
+}
+
+/**
+ * Salvage a string field from (possibly truncated) model JSON, e.g.
+ * {"persian_text": "…cut off mid-string. Returns null when absent.
+ */
+export function salvageJsonStringField(text, key) {
+  if (typeof text !== 'string') return null;
+  const start = jsonFieldValueStart(text, key);
+  if (start < 0) return null;
+  const parsed = parseJsonStringLoose(text, start);
+  return parsed ? parsed.value : null;
+}
+
+/**
+ * Salvage a string-array field from (possibly truncated) model JSON.
+ * Only complete (terminated) strings are kept, so a cut-off last id is
+ * dropped rather than returned half-written. Null when none salvaged.
+ */
+export function salvageJsonStringArrayField(text, key) {
+  if (typeof text !== 'string') return null;
+  let i = jsonFieldValueStart(text, key);
+  if (i < 0 || text[i] !== '[') return null;
+  i += 1;
+  const values = [];
+  while (i < text.length) {
+    while (i < text.length && /[\s,]/.test(text[i])) i += 1;
+    if (text[i] === ']') break;
+    const parsed = parseJsonStringLoose(text, i);
+    if (!parsed || !parsed.terminated) break;
+    values.push(parsed.value);
+    i = parsed.next;
+  }
+  return values.length ? values : null;
+}
+
 /** Parse a Retry-After header (seconds or HTTP-date) into ms, or null. */
 function parseRetryAfterMs(headers) {
   const raw = headers?.get?.('retry-after');
@@ -182,7 +265,29 @@ export class AIService {
       seen.add(name);
       if (definitions[name]) this.providers.push(definitions[name]);
       else if (!DEFAULT_ORDER.includes(name)) {
-        logger.warn(`AI_PROVIDER_ORDER: unknown provider "${name}" ignored.`);
+        // Never echo the unknown value: a mis-pasted API token in this
+        // variable would otherwise land in the logs verbatim.
+        logger.warn(
+          'AI_PROVIDER_ORDER: unknown provider name ignored ' +
+            `(expected a comma-separated subset of: ${DEFAULT_ORDER.join(',')}).`
+        );
+      }
+    }
+
+    // A malformed AI_PROVIDER_ORDER (e.g. a token pasted into it) must not
+    // silently disable every configured provider: fall back to the
+    // default order over whatever is actually configured.
+    const requestedKnown = requested.some((name) =>
+      DEFAULT_ORDER.includes(name)
+    );
+    if (this.providers.length === 0 && requested.length && !requestedKnown) {
+      const fallback = DEFAULT_ORDER.filter((name) => definitions[name]);
+      if (fallback.length) {
+        logger.warn(
+          'AI_PROVIDER_ORDER matched no configured provider; ' +
+            'falling back to the default provider order.'
+        );
+        this.providers = fallback.map((name) => definitions[name]);
       }
     }
 
@@ -244,12 +349,24 @@ export class AIService {
   }
 
   /** OpenAI-compatible chat completion (ollama/groq/cloudflare/openrouter). */
-  async #callOpenAI(provider, { system, user, temperature, json }, useJsonMode = true) {
+  async #callOpenAI(
+    provider,
+    { system, user, temperature, json },
+    { useJsonMode = true, useExtras = true } = {}
+  ) {
     const messages = [];
     if (system) messages.push({ role: 'system', content: system });
     messages.push({ role: 'user', content: user });
+    // Generous output budget: reasoning models burn tokens thinking
+    // before answering, and a tight/default cap truncates the JSON.
     const body = { model: provider.model, messages, temperature };
+    if (useExtras) body.max_tokens = 4096;
     if (json && useJsonMode) body.response_format = { type: 'json_object' };
+    if (provider.name === 'openrouter' && useExtras) {
+      // Keep reasoning short and out of the reply so it cannot eat the
+      // output budget or pollute the JSON.
+      body.reasoning = { effort: 'low', exclude: true };
+    }
 
     let response;
     try {
@@ -280,7 +397,15 @@ export class AIService {
         (typeof data?.error === 'string' ? data.error : null) ||
         raw?.slice(0, 200) ||
         response.statusText;
-      // Some providers/models reject response_format; retry once without.
+      // Some providers/models reject response_format or the extra
+      // fields; retry once without whichever was rejected.
+      if (response.status === 400 && useExtras && /reasoning|max_tokens/i.test(detail || '')) {
+        return this.#callOpenAI(
+          provider,
+          { system, user, temperature, json },
+          { useJsonMode, useExtras: false }
+        );
+      }
       if (
         json &&
         useJsonMode &&
@@ -290,7 +415,7 @@ export class AIService {
         return this.#callOpenAI(
           provider,
           { system, user, temperature, json },
-          false
+          { useJsonMode: false, useExtras }
         );
       }
       throw new ProviderError(
@@ -303,6 +428,14 @@ export class AIService {
       );
     }
 
+    if (data?.choices?.[0]?.finish_reason === 'length') {
+      // Truncated output (often reasoning tokens ate the budget):
+      // fail over instead of returning half a JSON document.
+      throw new ProviderError(
+        provider.name,
+        `${provider.name} output truncated (finish_reason=length)`
+      );
+    }
     const content = data?.choices?.[0]?.message?.content;
     const text = typeof content === 'string' ? content : '';
     if (!text.trim()) {
@@ -320,6 +453,7 @@ export class AIService {
       contents: [{ role: 'user', parts: [{ text: user }] }],
       generationConfig: {
         temperature,
+        maxOutputTokens: 4096,
         ...(json ? { responseMimeType: 'application/json' } : {}),
       },
     };
@@ -369,6 +503,12 @@ export class AIService {
       );
     }
 
+    if (data?.candidates?.[0]?.finishReason === 'MAX_TOKENS') {
+      throw new ProviderError(
+        provider.name,
+        'Gemini output truncated (finishReason=MAX_TOKENS)'
+      );
+    }
     const text = (data?.candidates?.[0]?.content?.parts || [])
       .map((part) => part?.text || '')
       .join('');
@@ -436,6 +576,41 @@ export class AIService {
   }
 
   /**
+   * Extract a string field from model JSON. Strict parse first, then
+   * salvage from truncated JSON. Returns null when unrecoverable;
+   * callers fall back to the original text instead of leaking raw,
+   * broken JSON to users.
+   */
+  #parseJsonStringField(text, key, context) {
+    try {
+      const json = this.#parseJson(text);
+      return typeof json?.[key] === 'string' ? json[key] : null;
+    } catch (e) {
+      const salvaged = salvageJsonStringField(text, key);
+      logger.warn(
+        `JSON parse failed in ${context} (${e.message}); ` +
+          (salvaged ? 'salvaged truncated field.' : 'no salvageable field.')
+      );
+      return salvaged;
+    }
+  }
+
+  /** Same as #parseJsonStringField, for a string-array field. */
+  #parseJsonArrayField(text, key, context) {
+    try {
+      const json = this.#parseJson(text);
+      return Array.isArray(json?.[key]) ? json[key] : null;
+    } catch (e) {
+      const salvaged = salvageJsonStringArrayField(text, key);
+      logger.warn(
+        `JSON parse failed in ${context} (${e.message}); ` +
+          (salvaged ? 'salvaged truncated array.' : 'no salvageable array.')
+      );
+      return salvaged;
+    }
+  }
+
+  /**
    * Translate text to Persian
    * @param {string} text - Text to translate
    * @returns {Promise<string>} - Translated text
@@ -464,15 +639,12 @@ export class AIService {
         json: true,
       });
 
-      try {
-        const json = this.#parseJson(translatedText);
-        return typeof json.persian_text === 'string' && json.persian_text.trim()
-          ? json.persian_text.trim()
-          : text;
-      } catch (e) {
-        logger.warn('JSON Parse error in translation:', e);
-        return translatedText ? translatedText.trim() : text;
-      }
+      const persian = this.#parseJsonStringField(
+        translatedText,
+        'persian_text',
+        'translation'
+      );
+      return persian?.trim() ? persian.trim() : text;
     } catch (error) {
       this.#logError('AI Translation', error);
       // Fallback to original text on error
@@ -510,15 +682,12 @@ export class AIService {
         json: true,
       });
 
-      try {
-        const json = this.#parseJson(translatedText);
-        return typeof json.persian_name === 'string' && json.persian_name.trim()
-          ? json.persian_name.trim()
-          : name;
-      } catch (e) {
-        logger.warn('JSON Parse error in name generation:', e);
-        return translatedText ? translatedText.trim() : name;
-      }
+      const persian = this.#parseJsonStringField(
+        translatedText,
+        'persian_name',
+        'name generation'
+      );
+      return persian?.trim() ? persian.trim() : name;
     } catch (error) {
       this.#logError('AI Name Generation', error);
       return name;
@@ -598,8 +767,9 @@ export class AIService {
         json: true,
       });
 
-      const json = this.#parseJson(text);
-      return Array.isArray(json.ranked_ids) ? json.ranked_ids : [];
+      const rankedIds = this.#parseJsonArrayField(text, 'ranked_ids', 'ranking');
+      if (!rankedIds) throw new Error('AI ranking returned unparseable JSON');
+      return rankedIds;
     } catch (error) {
       this.#logError('AI Ranking', error);
       return candidates.slice(0, 10).map((c) => c._id); // Fallback: original order
