@@ -34,6 +34,15 @@ const transactionSchema = new mongoose.Schema(
     refId: {
       type: String,
     },
+    // Gateway payment token (Zarinpal authority). Sparse+unique: mock
+    // transactions have none, gateway ones must never collide — the
+    // callback locates the transaction by this value.
+    authority: {
+      type: String,
+      unique: true,
+      sparse: true,
+      index: true,
+    },
     gateway: {
       type: String,
       default: 'Mock',

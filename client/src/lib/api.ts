@@ -272,6 +272,25 @@ export const mockPayment = async (
   return data;
 };
 
+export const zarinpalPaymentRequest = async (
+  paymentData: {
+    planId: string;
+    duration?: number;
+    couponCode?: string;
+  },
+  token?: string
+) => {
+  // Amount is computed server-side; we only send plan/duration/coupon
+  // and then redirect the browser to the gateway StartPay URL.
+  const headers: Record<string, string> = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const { data } = await api.post<
+    ApiResponse<{ paymentUrl: string; transactionId: string; amount: number }>
+  >('/subscription/payment/zarinpal/request', paymentData, { headers });
+  return data;
+};
+
 export const validateCoupon = async (
   code: string,
   planId: string,
