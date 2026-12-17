@@ -41,6 +41,8 @@ const ALLOWED_HOSTS = new Set([
   'api.opensubtitles.com',
   'dl.opensubtitles.org',
   'oauth2.googleapis.com',
+  'sandbox.zarinpal.com',
+  'payment.zarinpal.com',
 ]);
 
 if (!TOKEN || TOKEN.length < 16) {

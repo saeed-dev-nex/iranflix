@@ -3,9 +3,15 @@
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
-import { getSubscriptionPlans, mockPayment, validateCoupon } from '@/lib/api';
+import {
+  getSubscriptionPlans,
+  mockPayment,
+  validateCoupon,
+  zarinpalPaymentRequest,
+} from '@/lib/api';
 import {
   MOCK_PAYMENT_ENABLED,
+  ZARINPAL_PAYMENT_ENABLED,
   PAYMENT_GATEWAY_INACTIVE_MESSAGE,
 } from '@/lib/apiBase';
 import { FaTag, FaCheckCircle, FaArrowRight } from 'react-icons/fa';
@@ -90,7 +96,7 @@ export default function CheckoutSummaryPage() {
   };
 
   const handlePayment = async () => {
-    if (!MOCK_PAYMENT_ENABLED) return; // gateway not active yet (C2)
+    if (!MOCK_PAYMENT_ENABLED && !ZARINPAL_PAYMENT_ENABLED) return;
     if (!session) {
       return router.push('/login');
     }
@@ -102,16 +108,29 @@ export default function CheckoutSummaryPage() {
       return;
     }
 
+    const payload = {
+      planId: planId!,
+      duration: duration,
+      // Only send couponCode if it was validated successfully
+      couponCode: couponStatus === 'valid' ? couponCode : undefined,
+    };
+
     try {
-      await mockPayment(
-        {
-          planId: planId!,
-          duration: duration,
-          // Only send couponCode if it was validated successfully
-          couponCode: couponStatus === 'valid' ? couponCode : undefined,
-        },
-        session.user.accessToken
-      );
+      if (ZARINPAL_PAYMENT_ENABLED) {
+        // Real gateway: backend computes the amount and returns the
+        // StartPay URL; settlement happens server-side on callback.
+        const res = await zarinpalPaymentRequest(
+          payload,
+          session.user.accessToken
+        );
+        if (res.data?.paymentUrl) {
+          window.location.href = res.data.paymentUrl;
+          return;
+        }
+        throw new Error('لینک پرداخت دریافت نشد.');
+      }
+
+      await mockPayment(payload, session.user.accessToken);
 
       // Success
       router.push('/profile?payment=success');
@@ -225,13 +244,13 @@ export default function CheckoutSummaryPage() {
           {/* Payment Actions */}
           <div className='bg-[#191919] p-6 rounded-2xl border border-gray-800 text-center'>
             <p className='text-gray-400 text-sm mb-6'>
-              {MOCK_PAYMENT_ENABLED
+              {MOCK_PAYMENT_ENABLED || ZARINPAL_PAYMENT_ENABLED
                 ? 'با کلیک بر روی دکمه پرداخت، به درگاه بانکی هدایت خواهید شد.'
                 : PAYMENT_GATEWAY_INACTIVE_MESSAGE}
             </p>
             <button
               onClick={handlePayment}
-              disabled={!MOCK_PAYMENT_ENABLED}
+              disabled={!MOCK_PAYMENT_ENABLED && !ZARINPAL_PAYMENT_ENABLED}
               className='w-full bg-[var(--primary)] hover:opacity-90 text-white font-bold py-4 rounded-xl text-lg shadow-lg shadow-red-900/20 transition transform hover:scale-[1.02] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100'
             >
               پرداخت آنلاین

@@ -43,6 +43,7 @@ const SERVICE_ENV_PREFIX = {
   gemini: 'GEMINI',
   opensubtitles: 'OPENSUBTITLES',
   google: 'GOOGLE',
+  zarinpal: 'ZARINPAL',
 };
 
 export const DEFAULT_TIMEOUT_MS = 30000;

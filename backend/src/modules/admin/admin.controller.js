@@ -696,6 +696,17 @@ export const outboundTest = catchAsync(async (req, res) => {
       headers: {},
       note: '400 expected (dummy token); proves reachability',
     },
+    {
+      service: 'zarinpal',
+      url:
+        process.env.ZARINPAL_SANDBOX === 'false'
+          ? 'https://payment.zarinpal.com/'
+          : 'https://sandbox.zarinpal.com/',
+      headers: {},
+      note: process.env.ZARINPAL_MERCHANT_ID
+        ? undefined
+        : 'ZARINPAL_MERCHANT_ID not set (reachability only)',
+    },
   ];
 
   const results = {};

@@ -8,6 +8,132 @@ import crypto from 'crypto';
 
 import Plan from './plan.model.js';
 import { calculateReferralReward } from '../users/user.service.js';
+import {
+  isZarinpalConfigured,
+  requestZarinpalPayment,
+  verifyZarinpalPayment,
+} from './zarinpal.service.js';
+import logger from '../../common/utils/logger.js';
+
+export const ALLOWED_DURATIONS = [1, 3, 6, 12];
+
+/** Server-side base price (Toman) for a plan + duration. */
+export function priceForDuration(plan, duration) {
+  let monthlyPrice = plan.price.monthly;
+  if (duration === 3 && plan.price.quarterly)
+    monthlyPrice = plan.price.quarterly / 3;
+  if (duration === 6 && plan.price.semiannual)
+    monthlyPrice = plan.price.semiannual / 6;
+  if (duration === 12 && plan.price.annual)
+    monthlyPrice = plan.price.annual / 12;
+  return Math.round(monthlyPrice * duration);
+}
+
+/**
+ * Resolve a coupon against plan/duration/base amount.
+ * Returns { coupon, discount } or null when no code was given.
+ * With `strict` an explicitly supplied but invalid code throws
+ * (real gateway checkout); without it invalid codes are ignored,
+ * preserving the historical mock-payment behaviour.
+ */
+export async function resolveCoupon(couponCode, planId, duration, baseAmount, { strict = false } = {}) {
+  if (typeof couponCode !== 'string' || !couponCode.trim()) return null;
+  const invalid = (message) => {
+    if (strict) throw new AppError(message, 400);
+    return null;
+  };
+
+  const coupon = await Coupon.findOne({
+    code: couponCode.trim().toUpperCase(),
+    isActive: true,
+  });
+  if (!coupon) return invalid('کد تخفیف نامعتبر یا غیرفعال است');
+  if (coupon.targetPlans?.length && !coupon.targetPlans.includes(planId)) {
+    return invalid('این کد تخفیف برای این پلن معتبر نیست');
+  }
+  if (
+    coupon.targetDurations?.length &&
+    !coupon.targetDurations.includes(Number(duration))
+  ) {
+    return invalid('این کد تخفیف برای این مدت اشتراک معتبر نیست');
+  }
+  if (coupon.expiresAt && new Date() > coupon.expiresAt) {
+    return invalid('کد تخفیف منقضی شده است');
+  }
+  if (coupon.maxUses !== -1 && coupon.usedCount >= coupon.maxUses) {
+    return invalid('ظرفیت استفاده از این کد تخفیف تکمیل شده است');
+  }
+
+  let discount =
+    coupon.discountType === 'percent'
+      ? Math.floor((baseAmount * coupon.discountValue) / 100)
+      : coupon.discountValue;
+  if (discount > baseAmount) discount = baseAmount;
+  return { coupon, discount };
+}
+
+/**
+ * Atomically consume one coupon use (maxUses guard in the filter, so
+ * concurrent checkouts cannot race past the limit). Returns the
+ * updated coupon, or null when the limit was already reached.
+ */
+export async function consumeCoupon(coupon) {
+  return Coupon.findOneAndUpdate(
+    {
+      _id: coupon._id,
+      isActive: true,
+      $or: [{ maxUses: -1 }, { $expr: { $lt: ['$usedCount', '$maxUses'] } }],
+    },
+    { $inc: { usedCount: 1 } },
+    { new: true }
+  );
+}
+
+export async function releaseCoupon(coupon) {
+  await Coupon.updateOne(
+    { _id: coupon._id, usedCount: { $gt: 0 } },
+    { $inc: { usedCount: -1 } }
+  ).catch(() => {});
+}
+
+/**
+ * Activate/extend the user's subscription for a paid plan, honouring
+ * bonus months and same-plan renewal extension. Saves the user.
+ * @returns {{bonusMonths: number, endDate: Date}}
+ */
+export async function activateSubscription(user, plan, planId, duration) {
+  const startDate = new Date();
+
+  let bonusMonths = 0;
+  if (plan.bonuses) {
+    const bonus = plan.bonuses.find((b) => b.purchaseDuration === duration);
+    if (bonus) bonusMonths = bonus.rewardMonths;
+  }
+
+  const totalMonths = duration + bonusMonths;
+  const additionalMilliseconds = totalMonths * 30 * 24 * 60 * 60 * 1000;
+
+  let newEndDate = new Date(startDate.getTime() + additionalMilliseconds);
+
+  // Extend if already active on same plan
+  if (
+    user.subscription.isActive &&
+    user.subscription.plan === planId &&
+    user.subscription.endDate > new Date()
+  ) {
+    newEndDate = new Date(
+      user.subscription.endDate.getTime() + additionalMilliseconds
+    );
+  }
+
+  user.subscription.plan = planId;
+  user.subscription.startDate = startDate;
+  user.subscription.endDate = newEndDate;
+  user.subscription.isActive = true;
+  await user.save({ validateBeforeSave: false });
+
+  return { bonusMonths, endDate: newEndDate };
+}
 
 export const getPlans = catchAsync(async (req, res) => {
   const plans = await Plan.find({ isActive: true }).sort('price.monthly');
@@ -184,7 +310,7 @@ export const mockPayment = catchAsync(async (req, res, next) => {
 
   const { planId, simulateFailure, couponCode } = req.body;
   const duration = Number(req.body.duration ?? 1);
-  if (![1, 3, 6, 12].includes(duration)) {
+  if (!ALLOWED_DURATIONS.includes(duration)) {
     return next(new AppError('مدت اشتراک نامعتبر است', 400));
   }
   if (typeof planId !== 'string' || !planId) {
@@ -192,56 +318,15 @@ export const mockPayment = catchAsync(async (req, res, next) => {
   }
   const user = await User.findById(req.user.id);
 
-  // 1. Fetch Plan
   const plan = await Plan.findOne({ id: planId });
   if (!plan) return next(new AppError('شناسه پلن نامعتبر است', 400));
 
-  // 2. Calculate Price (Dynamic)
-  // We need the helper function 'calculateOrderPrice' or do it inline
-  let monthlyPrice = plan.price.monthly;
-  if (duration === 3 && plan.price.quarterly)
-    monthlyPrice = plan.price.quarterly / 3;
-  if (duration === 6 && plan.price.semiannual)
-    monthlyPrice = plan.price.semiannual / 6;
-  if (duration === 12 && plan.price.annual)
-    monthlyPrice = plan.price.annual / 12;
-
-  let finalAmount = monthlyPrice * duration;
-
-  // Apply Coupon Logic
-  let transactionNote = '';
-  let appliedCoupon = null;
-  if (typeof couponCode === 'string' && couponCode) {
-    const coupon = await Coupon.findOne({
-      code: couponCode.toUpperCase(),
-      isActive: true,
-    });
-    if (coupon) {
-      // Basic validation again to be safe
-      const isValidPlan =
-        !coupon.targetPlans?.length || coupon.targetPlans.includes(planId);
-      const isValidDuration =
-        !coupon.targetDurations?.length ||
-        coupon.targetDurations.includes(Number(duration));
-      const isExpired = coupon.expiresAt && new Date() > coupon.expiresAt;
-      const isLimitReached =
-        coupon.maxUses !== -1 && coupon.usedCount >= coupon.maxUses;
-
-      if (isValidPlan && isValidDuration && !isExpired && !isLimitReached) {
-        let discount = 0;
-        if (coupon.discountType === 'percent') {
-          discount = Math.floor((finalAmount * coupon.discountValue) / 100);
-        } else {
-          discount = coupon.discountValue;
-        }
-        if (discount > finalAmount) discount = finalAmount;
-
-        finalAmount -= discount;
-        transactionNote = `Coupon Applied: ${coupon.code}`;
-        appliedCoupon = coupon;
-      }
-    }
-  }
+  // Shared server-side pricing; invalid coupons are ignored here,
+  // exactly as before the gateway refactor.
+  const baseAmount = priceForDuration(plan, duration);
+  const resolved = await resolveCoupon(couponCode, planId, duration, baseAmount);
+  const appliedCoupon = resolved?.coupon ?? null;
+  const finalAmount = baseAmount - (resolved?.discount ?? 0);
 
   const transactionId = crypto.randomUUID();
   const refId = `REF-${Date.now()}`;
@@ -261,68 +346,17 @@ export const mockPayment = catchAsync(async (req, res, next) => {
   }
 
   if (appliedCoupon) {
-    // Atomic consumption with the maxUses guard in the filter, so
-    // concurrent checkouts cannot race past the limit. If a later step
-    // fails we decrement again (compensating write) — multi-document
-    // transactions would need a replica set, which single-node Mongo
-    // deployments don't have.
-    const consumed = await Coupon.findOneAndUpdate(
-      {
-        _id: appliedCoupon._id,
-        isActive: true,
-        $or: [
-          { maxUses: -1 },
-          { $expr: { $lt: ['$usedCount', '$maxUses'] } },
-        ],
-      },
-      { $inc: { usedCount: 1 } },
-      { new: true }
-    );
+    const consumed = await consumeCoupon(appliedCoupon);
     if (!consumed) {
       return next(new AppError('ظرفیت استفاده از این کد تخفیف تکمیل شده است', 400));
     }
   }
 
-  // 3. Subscription Dates (Handle Bonuses)
-  const startDate = new Date();
-
-  // Calculate Bonus Months
-  let bonusMonths = 0;
-  if (plan.bonuses) {
-    const bonus = plan.bonuses.find((b) => b.purchaseDuration === duration);
-    if (bonus) bonusMonths = bonus.rewardMonths;
-  }
-
-  const totalMonths = duration + bonusMonths;
-  const additionalMilliseconds = totalMonths * 30 * 24 * 60 * 60 * 1000;
-
-  let newEndDate = new Date(startDate.getTime() + additionalMilliseconds);
-
-  // Extend if already active on same plan
-  if (
-    user.subscription.isActive &&
-    user.subscription.plan === planId &&
-    user.subscription.endDate > new Date()
-  ) {
-    newEndDate = new Date(
-      user.subscription.endDate.getTime() + additionalMilliseconds
-    );
-  }
-
-  user.subscription.plan = planId;
-  user.subscription.startDate = startDate;
-  user.subscription.endDate = newEndDate;
-  user.subscription.isActive = true;
-
+  let bonusMonths;
   try {
-    await user.save({ validateBeforeSave: false });
+    ({ bonusMonths } = await activateSubscription(user, plan, planId, duration));
   } catch (err) {
-    if (appliedCoupon) {
-      await Coupon.updateOne(
-        { _id: appliedCoupon._id, usedCount: { $gt: 0 } },
-        { $inc: { usedCount: -1 } }
-      ).catch(() => {});
-    }
+    if (appliedCoupon) await releaseCoupon(appliedCoupon);
     throw err;
   }
 
@@ -345,4 +379,266 @@ export const mockPayment = catchAsync(async (req, res, next) => {
     message: `اشتراک شما با موفقیت به ${planId} ارتقا یافت`,
     data: user.subscription,
   });
+});
+
+// ---------------------------------------------------------------------
+// Zarinpal gateway checkout (sandbox by default; see docs/PAYMENT_FA.md)
+// ---------------------------------------------------------------------
+
+function clientResultUrl(status) {
+  const client = (process.env.CLIENT_URL || 'http://localhost:3000').replace(/\/+$/, '');
+  // Same landing the mock flow uses; status is informational only —
+  // the subscription itself was already settled server-side.
+  return `${client}/profile?payment=${status}`;
+}
+
+function zarinpalCallbackUrl() {
+  const base = (process.env.PAYMENT_CALLBACK_BASE_URL || '').replace(/\/+$/, '');
+  if (!base) {
+    throw new AppError(
+      'درگاه پرداخت پیکربندی نشده است (PAYMENT_CALLBACK_BASE_URL تنظیم نشده).',
+      503
+    );
+  }
+  return `${base}/api/subscription/payment/zarinpal/callback`;
+}
+
+/**
+ * POST /api/subscription/payment/zarinpal/request (auth)
+ * Body: { planId, duration, couponCode? } — amount is computed
+ * server-side only; any client-sent amount is ignored.
+ */
+export const zarinpalRequest = catchAsync(async (req, res, next) => {
+  if (!isZarinpalConfigured()) {
+    return next(
+      new AppError(
+        'درگاه پرداخت فعال نیست (PAYMENT_GATEWAY=zarinpal و ZARINPAL_MERCHANT_ID را تنظیم کنید).',
+        503
+      )
+    );
+  }
+
+  const { planId, couponCode } = req.body || {};
+  const duration = Number(req.body?.duration ?? 1);
+  if (!ALLOWED_DURATIONS.includes(duration)) {
+    return next(new AppError('مدت اشتراک نامعتبر است', 400));
+  }
+  if (typeof planId !== 'string' || !planId) {
+    return next(new AppError('شناسه پلن نامعتبر است', 400));
+  }
+
+  const plan = await Plan.findOne({ id: planId, isActive: true });
+  if (!plan) return next(new AppError('شناسه پلن نامعتبر است', 400));
+
+  const baseAmount = priceForDuration(plan, duration);
+  // Strict: an explicitly entered coupon must be valid, otherwise the
+  // user would pay full price without noticing.
+  const resolved = await resolveCoupon(couponCode, planId, duration, baseAmount, {
+    strict: true,
+  });
+  const discount = resolved?.discount ?? 0;
+  const finalAmount = baseAmount - discount;
+  if (!Number.isFinite(finalAmount) || finalAmount <= 0) {
+    return next(new AppError('مبلغ قابل پرداخت نامعتبر است', 400));
+  }
+
+  const callbackUrl = zarinpalCallbackUrl();
+
+  // Pending transaction first: the callback settles exactly this
+  // record, with this stored amount — never a URL-supplied one.
+  const transaction = await Transaction.create({
+    user: req.user.id,
+    transactionId: crypto.randomUUID(),
+    plan: planId,
+    duration,
+    amount: finalAmount,
+    finalAmount,
+    discountApplied: discount,
+    couponCode: resolved?.coupon.code,
+    status: 'pending',
+    gateway: 'Zarinpal',
+    metaData: { sandbox: process.env.ZARINPAL_SANDBOX !== 'false' },
+  });
+
+  let authority;
+  let paymentUrl;
+  try {
+    ({ authority, paymentUrl } = await requestZarinpalPayment({
+      amountToman: finalAmount,
+      callbackUrl,
+      description: `اشتراک ${plan.name || planId} — ${duration} ماهه`,
+      metadata: { order_id: transaction.transactionId },
+    }));
+  } catch (err) {
+    await Transaction.updateOne(
+      { _id: transaction._id, status: 'pending' },
+      { status: 'failed' }
+    ).catch(() => {});
+    throw err;
+  }
+
+  await Transaction.updateOne(
+    { _id: transaction._id },
+    { authority }
+  );
+
+  res.status(200).json({
+    success: true,
+    data: {
+      paymentUrl,
+      transactionId: transaction.transactionId,
+      amount: finalAmount,
+    },
+  });
+});
+
+/**
+ * GET /api/subscription/payment/zarinpal/callback?Authority=..&Status=OK|NOK
+ * Public (the gateway redirects the browser here without our JWT).
+ * Query params only locate the transaction; payment proof is the
+ * server-side verify call with the stored amount. Activation is
+ * idempotent: only the caller that wins the atomic
+ * pending -> success transition extends the subscription, so refresh /
+ * duplicate callbacks can never double-extend.
+ */
+export const zarinpalCallback = catchAsync(async (req, res) => {
+  const authority = typeof req.query.Authority === 'string' ? req.query.Authority : '';
+  const status = typeof req.query.Status === 'string' ? req.query.Status : '';
+
+  if (!authority || authority.length > 100) {
+    return res.redirect(clientResultUrl('failed'));
+  }
+
+  const transaction = await Transaction.findOne({
+    authority,
+    gateway: 'Zarinpal',
+  });
+  if (!transaction) {
+    logger.warn('Zarinpal callback for unknown authority');
+    return res.redirect(clientResultUrl('failed'));
+  }
+
+  // Already settled (refresh / duplicate callback): report the stored
+  // outcome without touching the subscription again.
+  if (transaction.status === 'success') {
+    return res.redirect(clientResultUrl('success'));
+  }
+  if (transaction.status === 'failed') {
+    return res.redirect(clientResultUrl('failed'));
+  }
+
+  if (status !== 'OK') {
+    // User cancelled at the gateway: fail the transaction, change
+    // nothing else (no subscription, no coupon consumption).
+    await Transaction.updateOne(
+      { _id: transaction._id, status: 'pending' },
+      { status: 'failed' }
+    );
+    return res.redirect(clientResultUrl('cancelled'));
+  }
+
+  let verification;
+  try {
+    verification = await verifyZarinpalPayment({
+      amountToman: transaction.amount,
+      authority,
+    });
+  } catch (err) {
+    // Transport failure: leave pending so the callback can be retried;
+    // the money state at the gateway is unknown, not failed.
+    logger.error('Zarinpal verify transport failure', {
+      transactionId: transaction.transactionId,
+      error: err.message,
+    });
+    return res.redirect(clientResultUrl('pending'));
+  }
+
+  if (verification.code !== 100 && verification.code !== 101) {
+    await Transaction.updateOne(
+      { _id: transaction._id, status: 'pending' },
+      { status: 'failed' }
+    );
+    logger.warn('Zarinpal verify rejected', {
+      transactionId: transaction.transactionId,
+      code: verification.code,
+    });
+    return res.redirect(clientResultUrl('failed'));
+  }
+
+  // Claim the settlement atomically. Only the winner activates.
+  const claimed = await Transaction.findOneAndUpdate(
+    { _id: transaction._id, status: 'pending' },
+    { status: 'success', refId: verification.refId || undefined },
+    { new: true }
+  );
+  if (!claimed) {
+    // A concurrent callback already settled it.
+    return res.redirect(clientResultUrl('success'));
+  }
+
+  try {
+    const [user, plan] = await Promise.all([
+      User.findById(transaction.user),
+      Plan.findOne({ id: transaction.plan }),
+    ]);
+    if (!user || !plan) {
+      throw new Error('user or plan missing at settlement');
+    }
+
+    // Coupon is consumed only now, after successful verify. If its
+    // limit was exhausted meanwhile the user still paid the agreed
+    // discounted amount, so activation proceeds and we just log it.
+    if (transaction.couponCode) {
+      const coupon = await Coupon.findOne({ code: transaction.couponCode });
+      if (coupon) {
+        const consumed = await consumeCoupon(coupon);
+        if (!consumed) {
+          logger.warn('Coupon limit reached before settlement; activating anyway', {
+            transactionId: transaction.transactionId,
+            couponCode: transaction.couponCode,
+          });
+        }
+      }
+    }
+
+    const { bonusMonths } = await activateSubscription(
+      user,
+      plan,
+      transaction.plan,
+      transaction.duration
+    );
+    await Transaction.updateOne(
+      { _id: transaction._id },
+      { metaData: { ...(transaction.metaData || {}), bonusMonths } }
+    ).catch(() => {});
+
+    // Real, gateway-confirmed purchase: referral reward applies
+    // (audit H11). Best-effort — never fail a settled payment for it.
+    if (user.invitedBy) {
+      await calculateReferralReward(user.invitedBy, user._id, 'purchase').catch(
+        (err) =>
+          logger.warn('Referral purchase reward failed', { error: err.message })
+      );
+    }
+  } catch (err) {
+    // Paid and verified but activation failed: revert to pending so a
+    // callback retry (verify then returns 101) can settle it, and log
+    // loudly for manual follow-up.
+    logger.error('Zarinpal settlement activation failed; reverted to pending', {
+      transactionId: transaction.transactionId,
+      error: err.message,
+    });
+    await Transaction.updateOne(
+      { _id: transaction._id, status: 'success' },
+      { status: 'pending' }
+    ).catch(() => {});
+    return res.redirect(clientResultUrl('pending'));
+  }
+
+  logger.info('Zarinpal payment settled', {
+    transactionId: transaction.transactionId,
+    plan: transaction.plan,
+    duration: transaction.duration,
+  });
+  return res.redirect(clientResultUrl('success'));
 });

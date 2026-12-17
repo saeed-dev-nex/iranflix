@@ -28,5 +28,13 @@ export const API_URL = `${API_BASE_URL}/api`;
 export const MOCK_PAYMENT_ENABLED =
   process.env.NEXT_PUBLIC_ALLOW_MOCK_PAYMENT === 'true';
 
+/**
+ * Real gateway checkout (Zarinpal). The button only appears when this
+ * is set; the backend independently requires PAYMENT_GATEWAY=zarinpal
+ * plus a merchant id, and defaults to the Zarinpal sandbox.
+ */
+export const ZARINPAL_PAYMENT_ENABLED =
+  process.env.NEXT_PUBLIC_PAYMENT_GATEWAY === 'zarinpal';
+
 export const PAYMENT_GATEWAY_INACTIVE_MESSAGE =
   'درگاه پرداخت هنوز فعال نشده است. خرید اشتراک به‌زودی در دسترس خواهد بود.';

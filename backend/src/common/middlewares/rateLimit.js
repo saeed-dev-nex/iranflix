@@ -39,6 +39,13 @@ export const authLimiter = rateLimit({
   limit: 20,
 });
 
+/** Payment request creation (gateway checkout starts). */
+export const paymentLimiter = rateLimit({
+  ...base,
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+});
+
 /** Coupon validation probing. */
 export const couponLimiter = rateLimit({
   ...base,
