@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { round1 } from '../../../common/utils/roundRating.js';
 
 // --- 1. Sub-Schemas (Helper Structures) ---
 
@@ -45,7 +46,7 @@ const movieSchema = new mongoose.Schema(
     revenue: { type: Number },
     runtime: { type: Number }, // Minutes
     release_date: { type: Date },
-    vote_average: { type: Number, default: 0 },
+    vote_average: { type: Number, default: 0, set: round1 },
     vote_count: { type: Number, default: 0 },
 
     // IRFLIX Internal Rating

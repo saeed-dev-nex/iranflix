@@ -112,7 +112,7 @@ const SeriesFormPage = () => {
             is_active: series.is_active,
             number_of_seasons: series.number_of_seasons || 0,
             number_of_episodes: series.number_of_episodes || 0,
-            vote_average: series.vote_average || 0,
+            vote_average: Math.round((series.vote_average || 0) * 10) / 10,
             publication_status: series.publication_status || 'published',
 
             seasons: series.seasons || [],
@@ -157,7 +157,10 @@ const SeriesFormPage = () => {
     onSubmit: async (values) => {
       setLoading(true);
       try {
-        const payload: SeriesFormValues = { ...values };
+        const payload: SeriesFormValues = {
+          ...values,
+          vote_average: Math.round((values.vote_average || 0) * 10) / 10,
+        };
         // Remove empty strings for ObjectId fields
         if (!payload.assigned_admin) delete payload.assigned_admin;
         if (!payload.collectionId) delete payload.collectionId;

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { round1 } from '../../../common/utils/roundRating.js';
 
 const episodeSchema = new mongoose.Schema(
   {
@@ -20,7 +21,7 @@ const episodeSchema = new mongoose.Schema(
     overview: String,
     air_date: Date,
     runtime: Number,
-    vote_average: Number,
+    vote_average: { type: Number, set: round1 },
     vote_count: Number,
 
     // --- Media ---

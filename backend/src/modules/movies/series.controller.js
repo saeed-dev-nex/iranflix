@@ -8,6 +8,7 @@ import personService from './person.service.js';
 import aiService from '../../common/services/ai.service.js';
 import { escapeRegex, pagination, pickSchemaFields, forceDraftForScopedAdmin } from '../../common/utils/security.js';
 import logger from '../../common/utils/logger.js';
+import { round1 } from '../../common/utils/roundRating.js';
 
 const catchAsync = (fn) => (req, res, next) => fn(req, res, next).catch(next);
 
@@ -167,7 +168,7 @@ export const getAllSeries = catchAsync(async (req, res, next) => {
           const avg =
             validSeasons.reduce((acc, season) => acc + season.vote_average, 0) /
             validSeasons.length;
-          s.vote_average = avg;
+          s.vote_average = round1(avg);
           await s.save();
         }
       }
@@ -214,7 +215,7 @@ export const getSeriesById = catchAsync(async (req, res, next) => {
       const avg =
         validSeasons.reduce((acc, s) => acc + s.vote_average, 0) /
         validSeasons.length;
-      series.vote_average = avg;
+      series.vote_average = round1(avg);
       await series.save();
     }
   }
@@ -262,7 +263,7 @@ export const getSeriesBySlug = catchAsync(async (req, res, next) => {
       const avg =
         validSeasons.reduce((acc, s) => acc + s.vote_average, 0) /
         validSeasons.length;
-      series.vote_average = avg;
+      series.vote_average = round1(avg);
       await series.save();
     }
   }
