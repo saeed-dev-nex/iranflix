@@ -3,10 +3,14 @@ import logger from '../utils/logger.js';
 import { createServiceFetch } from '../utils/outbound.js';
 
 // Mail delivery, in precedence order:
-// 1. Mailtrap HTTPS API when MAILTRAP_API_TOKEN is set — works on
-//    networks that reset outbound SMTP (only port 443 needed).
-// 2. SMTP via nodemailer when SMTP_HOST/SMTP_EMAIL are set.
-// 3. Otherwise development simulates sending (metadata only — never
+// 1. Mailtrap Email Testing sandbox inbox when
+//    MAILTRAP_SANDBOX_INBOX_ID is set — mail is captured in the test
+//    inbox, never delivered. Development only: production throws so
+//    real mail can never be captured silently.
+// 2. Mailtrap Sending HTTPS API when MAILTRAP_API_TOKEN is set —
+//    works on networks that reset outbound SMTP (port 443 only).
+// 3. SMTP via nodemailer when SMTP_HOST/SMTP_EMAIL are set.
+// 4. Otherwise development simulates sending (metadata only — never
 //    the body, which may contain OTP codes) so local signup flows
 //    keep working; production throws so misconfiguration is loud.
 let transporter = null;
@@ -49,21 +53,27 @@ const htmlToText = (html) =>
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 
-const sendViaMailtrap = async (options) => {
-  const fromEmail = process.env.MAILTRAP_FROM_EMAIL || process.env.FROM_EMAIL;
+const simulate = (options, reason) => {
+  if (reason) logger.warn(`[email simulation] ${reason}; simulating send`);
+  logger.info(
+    `[email simulation] to=${options.email} subject="${options.subject}" (body withheld)`
+  );
+  return { simulated: true };
+};
+
+// Shared Mailtrap HTTPS sender for both the Sending API and the Email
+// Testing sandbox inbox API (same payload shape, different host/token).
+const sendViaMailtrap = async (options, { url, token, fromEmail, via }) => {
   if (!fromEmail) {
     if (process.env.NODE_ENV === 'production') {
       throw new Error(
         'MAILTRAP_FROM_EMAIL (or FROM_EMAIL) is not configured'
       );
     }
-    logger.warn(
-      '[email simulation] MAILTRAP_API_TOKEN set but no MAILTRAP_FROM_EMAIL/FROM_EMAIL; simulating send'
+    return simulate(
+      options,
+      'MAILTRAP_API_TOKEN set but no MAILTRAP_FROM_EMAIL/FROM_EMAIL'
     );
-    logger.info(
-      `[email simulation] to=${options.email} subject="${options.subject}" (body withheld)`
-    );
-    return { simulated: true };
   }
 
   const fetchFn = mailtrapFetchOverride || createServiceFetch('mailtrap');
@@ -71,10 +81,10 @@ const sendViaMailtrap = async (options) => {
   const timer = setTimeout(() => controller.abort(), 15000);
   let response;
   try {
-    response = await fetchFn('https://send.api.mailtrap.io/api/send', {
+    response = await fetchFn(url, {
       method: 'POST',
       headers: {
-        Authorization: 'Bear' + 'er ' + process.env.MAILTRAP_API_TOKEN,
+        Authorization: 'Bear' + 'er ' + token,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
@@ -107,12 +117,67 @@ const sendViaMailtrap = async (options) => {
       `Mailtrap send failed (${response.status})${detail ? `: ${detail}` : ''}`
     );
   }
-  return { sent: true, via: 'mailtrap' };
+  return { sent: true, via };
+};
+
+const sendViaMailtrapSandbox = async (options, rawInboxId) => {
+  const inboxId = String(rawInboxId).trim();
+  if (!/^\d+$/.test(inboxId) || Number(inboxId) <= 0) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error(
+        'MAILTRAP_SANDBOX_INBOX_ID must be a positive integer inbox id'
+      );
+    }
+    return simulate(
+      options,
+      'MAILTRAP_SANDBOX_INBOX_ID is not a positive integer inbox id'
+    );
+  }
+  const token =
+    process.env.MAILTRAP_SANDBOX_API_TOKEN || process.env.MAILTRAP_API_TOKEN;
+  if (!token) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error(
+        'MAILTRAP_SANDBOX_API_TOKEN (or MAILTRAP_API_TOKEN) is not configured'
+      );
+    }
+    return simulate(
+      options,
+      'MAILTRAP_SANDBOX_INBOX_ID set but no MAILTRAP_SANDBOX_API_TOKEN/MAILTRAP_API_TOKEN'
+    );
+  }
+  return sendViaMailtrap(options, {
+    url: `https://sandbox.api.mailtrap.io/api/send/${inboxId}`,
+    token,
+    // Sandbox accepts any sender; no verified domain needed.
+    fromEmail:
+      process.env.MAILTRAP_FROM_EMAIL ||
+      process.env.FROM_EMAIL ||
+      'mailtrap@example.com',
+    via: 'mailtrap-sandbox',
+  });
 };
 
 const sendEmail = async (options) => {
+  if (process.env.MAILTRAP_SANDBOX_INBOX_ID) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error(
+        'MAILTRAP_SANDBOX_INBOX_ID is set in production: sandbox captures mail instead of delivering it. Remove it to send real email.'
+      );
+    }
+    return sendViaMailtrapSandbox(
+      options,
+      process.env.MAILTRAP_SANDBOX_INBOX_ID
+    );
+  }
+
   if (process.env.MAILTRAP_API_TOKEN) {
-    return sendViaMailtrap(options);
+    return sendViaMailtrap(options, {
+      url: 'https://send.api.mailtrap.io/api/send',
+      token: process.env.MAILTRAP_API_TOKEN,
+      fromEmail: process.env.MAILTRAP_FROM_EMAIL || process.env.FROM_EMAIL,
+      via: 'mailtrap',
+    });
   }
 
   if (!process.env.SMTP_HOST || !process.env.SMTP_EMAIL) {
@@ -121,10 +186,7 @@ const sendEmail = async (options) => {
         'Email is not configured: set MAILTRAP_API_TOKEN or SMTP_HOST/SMTP_EMAIL'
       );
     }
-    logger.info(
-      `[email simulation] to=${options.email} subject="${options.subject}" (body withheld)`
-    );
-    return { simulated: true };
+    return simulate(options);
   }
 
   await getTransporter().sendMail({
