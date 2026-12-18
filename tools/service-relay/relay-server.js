@@ -44,6 +44,7 @@ const ALLOWED_HOSTS = new Set([
   'sandbox.zarinpal.com',
   'payment.zarinpal.com',
   'send.api.mailtrap.io',
+  'sandbox.api.mailtrap.io',
 ]);
 
 if (!TOKEN || TOKEN.length < 16) {
