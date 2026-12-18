@@ -14,7 +14,7 @@
     "dev:all": "concurrently -n \"backend,admin,client\" -c \"bgBlue.bold,bgMagenta.bold,bgGreen.bold\" \"pnpm dev:backend\" \"pnpm dev:admin\" \"pnpm dev:client\"",
     "dev:backend": "cd backend && pnpm dev",
     "dev:admin": "pnpm -C admin-panel dev",
-    "dev:client": "pnpm -C client dev",
+    "dev:client": "pnpm -C client exec next dev --webpack",
     "dev:sa": "concurrently -n \"backend,admin\" -c \"bgBlue.bold,bgMagenta.bold\" \"pnpm dev:backend\" \"pnpm dev:admin\"",
     "dev:sc": "concurrently -n \"backend,client\" -c \"bgBlue.bold,bgGreen.bold\" \"pnpm dev:backend\" \"pnpm dev:client\"",
     "dev:ac": "concurrently -n \"admin,client\" -c \"bgMagenta.bold,bgGreen.bold\" \"pnpm dev:admin\" \"pnpm dev:client\"",
