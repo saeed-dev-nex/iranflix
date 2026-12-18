@@ -44,6 +44,7 @@ const SERVICE_ENV_PREFIX = {
   opensubtitles: 'OPENSUBTITLES',
   google: 'GOOGLE',
   zarinpal: 'ZARINPAL',
+  mailtrap: 'MAILTRAP',
 };
 
 export const DEFAULT_TIMEOUT_MS = 30000;
