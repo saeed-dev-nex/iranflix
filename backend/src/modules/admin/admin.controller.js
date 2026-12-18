@@ -707,6 +707,14 @@ export const outboundTest = catchAsync(async (req, res) => {
         ? undefined
         : 'ZARINPAL_MERCHANT_ID not set (reachability only)',
     },
+    {
+      service: 'mailtrap',
+      url: 'https://send.api.mailtrap.io/',
+      headers: {},
+      note: process.env.MAILTRAP_API_TOKEN
+        ? 'reachability only (no email sent)'
+        : 'MAILTRAP_API_TOKEN not set (reachability only)',
+    },
   ];
 
   const results = {};
