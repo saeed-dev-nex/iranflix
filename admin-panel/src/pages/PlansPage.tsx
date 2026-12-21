@@ -25,6 +25,8 @@ import {
   FormControlLabel,
   Checkbox,
   Divider,
+  Switch,
+  Tooltip,
 } from '@mui/material';
 import {
   Edit as EditIcon,
@@ -38,7 +40,7 @@ import * as Yup from 'yup';
 import RefreshButton from '../components/shared/RefreshButton';
 import type { SubscriptionPlan, PlanContentAccess, PlanBonus } from '../types';
 
-import { notifyError } from '../utils/notify';
+import { notifyError, toast } from '../utils/notify';
 
 interface PlanFormValues {
   name: string;
@@ -65,6 +67,7 @@ const PlansPage = () => {
   const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
   const [editPlan, setEditPlan] = useState<(Omit<SubscriptionPlan, 'constraints'> & { constraints: SubscriptionPlan['constraints'] & { contentAccess: PlanContentAccess[] } }) | null>(null);
   const [open, setOpen] = useState(false);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
 
   const fetchPlans = async () => {
     try {
@@ -93,6 +96,36 @@ const PlansPage = () => {
       },
     });
     setOpen(true);
+  };
+
+  // Active/inactive toggle. Deactivating hides the plan from the public
+  // list and blocks new purchases; existing subscribers keep access.
+  // Free is the system fallback and cannot be deactivated (the backend
+  // rejects it too).
+  const handleToggleActive = async (plan: SubscriptionPlan) => {
+    const nextActive = !(plan.isActive ?? true);
+    setTogglingId(plan.id);
+    // Optimistic update, rolled back on failure.
+    setPlans((prev) =>
+      prev.map((p) => (p.id === plan.id ? { ...p, isActive: nextActive } : p))
+    );
+    try {
+      await api.put(`/admin/plans/${plan.id}`, { isActive: nextActive });
+      toast.success(
+        nextActive
+          ? `پلن ${plan.name} فعال شد`
+          : `پلن ${plan.name} غیرفعال شد؛ مشترکان فعلی دسترسی خود را حفظ می‌کنند`
+      );
+    } catch (err) {
+      setPlans((prev) =>
+        prev.map((p) =>
+          p.id === plan.id ? { ...p, isActive: plan.isActive } : p
+        )
+      );
+      notifyError(err);
+    } finally {
+      setTogglingId(null);
+    }
   };
 
   const handleClose = () => {
@@ -154,18 +187,59 @@ const PlansPage = () => {
               <TableCell>قیمت ماهانه (تومان)</TableCell>
               <TableCell>کیفیت</TableCell>
               <TableCell>همزمان</TableCell>
+              <TableCell>وضعیت</TableCell>
               <TableCell>عملیات</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
-            {plans.map((plan) => (
-              <TableRow key={plan._id}>
+            {plans.map((plan) => {
+              const isActive = plan.isActive ?? true;
+              const isFree = plan.id === 'Free';
+              return (
+              <TableRow
+                key={plan._id}
+                sx={isActive ? undefined : { opacity: 0.55 }}
+              >
                 <TableCell>
-                  <Chip label={plan.name} color='primary' variant='outlined' />
+                  <Chip
+                    label={plan.name}
+                    color={isActive ? 'primary' : 'default'}
+                    variant='outlined'
+                  />
                 </TableCell>
                 <TableCell>{plan.price.monthly.toLocaleString()} T</TableCell>
                 <TableCell>{plan.constraints.quality}</TableCell>
                 <TableCell>{plan.constraints.concurrentStreams}</TableCell>
+                <TableCell>
+                  <Box display='flex' alignItems='center' gap={1}>
+                    <Tooltip
+                      title={
+                        isFree
+                          ? 'پلن رایگان پلن پیش‌فرض سیستم است و قابل غیرفعال‌سازی نیست'
+                          : isActive
+                            ? 'غیرفعال‌کردن: از لیست عمومی و خرید حذف می‌شود؛ مشترکان فعلی دسترسی را حفظ می‌کنند'
+                            : 'فعال‌کردن پلن'
+                      }
+                    >
+                      <span>
+                        <Switch
+                          checked={isActive}
+                          disabled={isFree || togglingId === plan.id}
+                          onChange={() => handleToggleActive(plan)}
+                          inputProps={{
+                            'aria-label': `وضعیت فعال بودن پلن ${plan.name}`,
+                          }}
+                        />
+                      </span>
+                    </Tooltip>
+                    <Chip
+                      size='small'
+                      label={isActive ? 'فعال' : 'غیرفعال'}
+                      color={isActive ? 'success' : 'default'}
+                      variant={isActive ? 'filled' : 'outlined'}
+                    />
+                  </Box>
+                </TableCell>
                 <TableCell>
                   <Button
                     startIcon={<EditIcon />}
@@ -175,7 +249,8 @@ const PlansPage = () => {
                   </Button>
                 </TableCell>
               </TableRow>
-            ))}
+              );
+            })}
           </TableBody>
         </Table>
       </TableContainer>
