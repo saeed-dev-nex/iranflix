@@ -318,7 +318,8 @@ export const mockPayment = catchAsync(async (req, res, next) => {
   }
   const user = await User.findById(req.user.id);
 
-  const plan = await Plan.findOne({ id: planId });
+  // Deactivated plans are not purchasable, same as the real gateway.
+  const plan = await Plan.findOne({ id: planId, isActive: true });
   if (!plan) return next(new AppError('شناسه پلن نامعتبر است', 400));
 
   // Shared server-side pricing; invalid coupons are ignored here,

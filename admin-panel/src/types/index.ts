@@ -60,6 +60,7 @@ export interface SubscriptionPlan {
     downloadEnabled?: boolean;
   };
   bonuses?: PlanBonus[];
+  isActive?: boolean;
 }
 
 export interface Coupon {

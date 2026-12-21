@@ -534,8 +534,20 @@ export const getAdminPlans = catchAsync(async (req, res, next) => {
 export const updatePlan = catchAsync(async (req, res, next) => {
   const { id } = req.params; // Plan ID string like 'Gold'
   // Allowlist schema fields; the plan's string id is its identity and
-  // cannot be renamed through update.
+  // cannot be renamed through update. isActive is a schema field, so
+  // the active/inactive toggle flows through here.
   const updateData = pickSchemaFields(Plan, req.body, ['id']);
+
+  if ('isActive' in updateData && typeof updateData.isActive !== 'boolean') {
+    return next(new AppError('وضعیت فعال بودن پلن نامعتبر است', 400));
+  }
+  // Free is the system fallback plan (guests/expired subscriptions land
+  // on it), so it can never be deactivated.
+  if (id === 'Free' && updateData.isActive === false) {
+    return next(
+      new AppError('پلن رایگان قابل غیرفعال‌سازی نیست', 400)
+    );
+  }
 
   const plan = await Plan.findOneAndUpdate({ id }, updateData, {
     new: true,
