@@ -10,7 +10,10 @@ import { calculateReferralReward } from '../users/user.service.js';
 import { issueOtp, verifyOtpCode } from '../../common/utils/otp.js';
 import { normalizePhone } from '../../common/utils/phone.js';
 import { deliverOtp } from '../../common/services/otpDelivery.service.js';
-import { issueBaleLinkToken } from '../../common/services/bale.service.js';
+import {
+  isBaleLinkConfigured,
+  issueBaleLinkToken,
+} from '../../common/services/bale.service.js';
 import logger from '../../common/utils/logger.js';
 import { createServiceFetch } from '../../common/utils/outbound.js';
 
@@ -184,13 +187,28 @@ class AuthService {
     });
 
     const code = issueOtp(user, 'verification');
+    // Issue a Bale link token right away so the verification page can
+    // show a QR/deep-link modal («تأیید از طریق بله») while the account
+    // is still pending: the user just proved control of the credentials
+    // they registered with, and the token is single-use + 15 minutes.
+    // Only when the bot is configured; never fail registration over it.
+    let baleLink = null;
+    if (isBaleLinkConfigured()) {
+      try {
+        baleLink = issueBaleLinkToken(user);
+      } catch (err) {
+        logger.warn('Bale link token issue at register failed', {
+          error: err.message,
+        });
+      }
+    }
     await user.save({ validateBeforeSave: false });
 
     // Graceful without SMTP (fix 15): the pending account is kept either
     // way; the user can request a fresh code once mail works instead of
-    // losing the registration to a 500. A brand-new account cannot be
-    // Bale-linked yet (linking needs an active session), so this is
-    // email in practice; deliverOtp keeps the channel logic in one place.
+    // losing the registration to a 500. The first code goes by email;
+    // once the user links Bale from the verification page and shares
+    // their contact, the bot sends a fresh verification code there.
     let otpDelivered = true;
     let channel = 'email';
     try {
@@ -220,6 +238,9 @@ class AuthService {
       emailDelivered,
       otpDelivered,
       channel,
+      baleConfigured: isBaleLinkConfigured(),
+      baleDeepLink: baleLink?.deepLink ?? null,
+      baleLinkExpiresInMinutes: baleLink?.expiresInMinutes ?? null,
       message: otpDelivered
         ? channel === 'bale'
           ? 'ثبت‌نام با موفقیت انجام شد. لطفا کد تایید ارسال شده در بله را بررسی کنید.'
@@ -444,9 +465,62 @@ class AuthService {
     return { message: GENERIC_RESEND_MESSAGE };
   }
 
-  // Bale linking. NOTE: protect() rejects non-active accounts, so
-  // linking is active-only; a pending user verifies by email first,
-  // then links Bale from their profile.
+  // Public, secret-free flag so the verification page knows whether to
+  // show the «تأیید از طریق بله» button at all.
+  baleConfig() {
+    return { configured: isBaleLinkConfigured() };
+  }
+
+  // Bale linking for a pending account from the verification page.
+  // protect() rejects pending users, so instead the caller must prove
+  // the account password (rate-limited at the route). Issuing a link
+  // token by email alone would let an attacker bind their own Bale to
+  // someone else's pending account, so credentials are mandatory.
+  async createPendingBaleLinkToken({ email, password } = {}) {
+    email = normalizeEmail(email);
+    assertString(password, 'رمز عبور');
+    const user = await User.findOne({ email }).select(
+      '+password +baleChatId +baleLinkTokenHash +baleLinkTokenExpire'
+    );
+    // Always run a compare to avoid user-enumeration timing differences.
+    const isMatch = user
+      ? await user.matchPassword(password)
+      : await User.prototype.matchPassword.call(
+          { password: '$2a$12$invalidinvalidinvalidinvalidinvalidinvalidinvalidinv' },
+          password
+        ).catch(() => false);
+    if (!user || !isMatch) {
+      throw new AppError('ایمیل یا رمز عبور اشتباه است', 401);
+    }
+    if (user.status === 'banned') {
+      throw new AppError('حساب کاربری شما مسدود شده است.', 403);
+    }
+    if (user.baleChatId) {
+      return { alreadyLinked: true, deepLink: null, expiresInMinutes: null };
+    }
+    let issued;
+    try {
+      issued = issueBaleLinkToken(user);
+    } catch (err) {
+      if (err.code === 'BALE_NOT_CONFIGURED') {
+        throw new AppError(
+          'ربات بله پیکربندی نشده است. لطفا بعدا تلاش کنید.',
+          503
+        );
+      }
+      throw err;
+    }
+    await user.save({ validateBeforeSave: false });
+    return {
+      alreadyLinked: false,
+      deepLink: issued.deepLink,
+      expiresInMinutes: issued.expiresInMinutes,
+    };
+  }
+
+  // Bale linking for active accounts (profile page, protect() session).
+  // Pending accounts use the register response / pending-link-token
+  // flow above instead.
   async createBaleLinkToken(userId) {
     const user = await User.findById(userId).select(
       '+baleLinkTokenHash +baleLinkTokenExpire +baleChatId'

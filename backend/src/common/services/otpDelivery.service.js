@@ -1,5 +1,7 @@
 import sendEmail from './email.service.js';
-import { sendBaleMessage } from './bale.service.js';
+import { baleOtpText, sendBaleMessage } from './bale.service.js';
+
+export { baleOtpText };
 import { getOtpTemplate } from '../utils/emailTemplates.js';
 import logger from '../utils/logger.js';
 
@@ -20,9 +22,6 @@ export const chooseOtpChannel = (user, override) => {
   if (override === 'bale') return user?.baleChatId ? 'bale' : 'email';
   return user?.baleChatId ? 'bale' : 'email';
 };
-
-export const baleOtpText = (code, purposeLabel = 'کد تایید') =>
-  `🔐 ${purposeLabel} IRFLIX شما:\n\n${code}\n\nاین کد ۱۰ دقیقه معتبر است. اگر شما درخواست نداده‌اید، این پیام را نادیده بگیرید و کد را با کسی به اشتراک نگذارید.`;
 
 export const deliverOtp = async (
   user,

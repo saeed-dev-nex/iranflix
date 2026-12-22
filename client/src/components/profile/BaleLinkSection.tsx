@@ -8,6 +8,7 @@ import {
   getMe,
   unlinkBale,
 } from '@/lib/api';
+import BaleLinkModal from '@/components/bale/BaleLinkModal';
 
 /** Prefer the backend's Persian message; never surface raw English errors. */
 function faMessage(err: unknown, fallback: string): string {
@@ -32,6 +33,7 @@ export default function BaleLinkSection({ token }: { token?: string }) {
   const [deepLink, setDeepLink] = useState('');
   const [expiresInMinutes, setExpiresInMinutes] = useState(15);
   const [confirmingUnlink, setConfirmingUnlink] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
 
   const refresh = useCallback(async () => {
     if (!token) return;
@@ -64,9 +66,9 @@ export default function BaleLinkSection({ token }: { token?: string }) {
       if (res.success && res.data?.deepLink) {
         setDeepLink(res.data.deepLink);
         setExpiresInMinutes(res.data.expiresInMinutes || 15);
-        window.open(res.data.deepLink, '_blank', 'noopener,noreferrer');
+        setModalOpen(true);
         setMessage({
-          text: 'ربات بله در تب جدید باز شد. آن را استارت کنید و شماره تماس خود را به اشتراک بگذارید، سپس وضعیت را بررسی کنید.',
+          text: 'کد QR اتصال نمایش داده شد. آن را اسکن کنید یا ربات را باز کنید، استارت بزنید و شماره تماس خود را به اشتراک بگذارید، سپس وضعیت را بررسی کنید.',
           type: 'info',
         });
       } else {
@@ -158,17 +160,15 @@ export default function BaleLinkSection({ token }: { token?: string }) {
 
         {deepLink && !linked && (
           <p className='text-gray-400 text-sm'>
-            اگر ربات باز نشد،{' '}
-            <a
-              href={deepLink}
-              target='_blank'
-              rel='noopener noreferrer'
+            کد QR و راهنمای اتصال در پنجره نمایش داده شد؛{' '}
+            <button
+              type='button'
+              onClick={() => setModalOpen(true)}
               className='text-[var(--primary)] hover:text-white underline'
             >
-              از این لینک
-            </a>{' '}
-            وارد ربات بله شوید، آن را استارت کنید و شماره تماس خود را به
-            اشتراک بگذارید. این لینک {expiresInMinutes} دقیقه اعتبار دارد.
+              نمایش دوباره کد QR
+            </button>{' '}
+            — این لینک {expiresInMinutes} دقیقه اعتبار دارد.
           </p>
         )}
 
@@ -227,6 +227,15 @@ export default function BaleLinkSection({ token }: { token?: string }) {
             ))}
         </div>
       </div>
+
+      <BaleLinkModal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        deepLink={deepLink || null}
+        expiresInMinutes={expiresInMinutes}
+        title='اتصال به بله'
+        finalStepText='اتصال کامل می‌شود و از این پس کدهای تایید ورود در همین گفتگوی بله برایتان ارسال می‌شوند.'
+      />
     </div>
   );
 }

@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import logger from '../utils/logger.js';
 import { createServiceFetch } from '../utils/outbound.js';
 import { normalizePhone } from '../utils/phone.js';
+import { issueOtp } from '../utils/otp.js';
 
 // Bale (بله) bot integration: OTP delivery + account linking.
 //
@@ -26,6 +27,17 @@ export const _setBaleFetchForTests = (fn) => {
 };
 
 export const isBaleConfigured = () => Boolean(process.env.BALE_BOT_TOKEN);
+
+/** Linking additionally needs the bot username to build the deep link. */
+export const isBaleLinkConfigured = () =>
+  Boolean(
+    process.env.BALE_BOT_TOKEN &&
+      (process.env.BALE_BOT_USERNAME || '').replace(/^@/, '')
+  );
+
+/** Persian OTP message sent in Bale (shared by otpDelivery + this file). */
+export const baleOtpText = (code, purposeLabel = 'کد تایید') =>
+  `🔐 ${purposeLabel} IRFLIX شما:\n\n${code}\n\nاین کد ۱۰ دقیقه معتبر است. اگر شما درخواست نداده‌اید، این پیام را نادیده بگیرید و کد را با کسی به اشتراک نگذارید.`;
 
 const scrubToken = (text) => {
   const token = process.env.BALE_BOT_TOKEN;
@@ -154,6 +166,10 @@ const MSG = {
     'لطفا فقط شماره موبایل خودتان را با دکمه اشتراک‌گذاری ارسال کنید.',
   phoneVerified:
     'شماره موبایل شما تایید شد. ✅ از این پس کدهای تایید IRFLIX در همین گفتگو برایتان ارسال می‌شوند.',
+  linkedPending:
+    'حساب بله شما با موفقیت به IRFLIX متصل شد. ✅\nبرای تایید شماره موبایل و دریافت کد فعال‌سازی حساب در همین گفتگو، لطفا با دکمه زیر شماره‌تان را به اشتراک بگذارید:',
+  verificationCooldown:
+    'شماره موبایل شما تایید شد. ✅\nیک کد فعال‌سازی به‌تازگی برای حساب شما صادر شده و هنوز معتبر است. اگر آن را دریافت نکرده‌اید، کمی صبر کنید و در صفحه تایید سایت روی «ارسال مجدد کد» بزنید تا کد تازه در همین گفتگو ارسال شود.',
 };
 
 const contactKeyboard = {
@@ -184,7 +200,7 @@ export const handleBaleUpdate = async (update, deps = {}) => {
   // Contact share: verify / set the phone number of the linked account.
   if (message.contact) {
     const user = await User.findOne({ baleChatId: chatIdStr }).select(
-      '+baleChatId'
+      '+baleChatId +otpCodes'
     );
     if (!user) return send(MSG.notLinked);
     const contact = message.contact;
@@ -205,6 +221,21 @@ export const handleBaleUpdate = async (update, deps = {}) => {
     }
     user.phoneNumber = phone;
     user.phoneVerified = true;
+    // Pending account (linked from the verification page QR modal):
+    // immediately send a fresh verification code in Bale so the user
+    // can activate without email. The 60s OTP cooldown still applies;
+    // when it does, the previous code stays valid and resend from the
+    // site will deliver here now that the account is linked.
+    if (user.status === 'pending') {
+      const issue = deps.issueOtp || issueOtp;
+      const code = issue(user, 'verification');
+      await user.save({ validateBeforeSave: false });
+      if (!code) return send(MSG.verificationCooldown, removeKeyboard);
+      return send(
+        `${MSG.phoneVerified}\n\n${baleOtpText(code, 'کد فعال‌سازی حساب')}\n\nاین کد را در صفحه تایید سایت وارد کنید تا حساب شما فعال شود.`,
+        removeKeyboard
+      );
+    }
     await user.save({ validateBeforeSave: false });
     return send(MSG.phoneVerified, removeKeyboard);
   }
@@ -237,7 +268,10 @@ export const handleBaleUpdate = async (update, deps = {}) => {
       if (err && err.code === 11000) return send(MSG.chatBoundElsewhere);
       throw err;
     }
-    return send(MSG.linked, contactKeyboard);
+    return send(
+      user.status === 'pending' ? MSG.linkedPending : MSG.linked,
+      contactKeyboard
+    );
   }
   // Any other message: gentle pointer, no state change.
   return send(MSG.welcome);
