@@ -548,6 +548,72 @@ export const getReferralStats = async (token?: string) => {
   return data;
 };
 
+// --- Bale OTP link API ---
+
+export interface BaleLinkStatus {
+  baleLinked?: boolean;
+  phoneVerified?: boolean;
+  phoneNumber?: string | null;
+}
+
+/** Current user, including Bale link / phone verification status. */
+export const getMe = async (token?: string) => {
+  const headers: Record<string, string> = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const { data } = await api.get<ApiResponse<BaleLinkStatus>>('/auth/me', {
+    headers,
+  });
+  return data;
+};
+
+/** One-time deep link into the Bale bot to link this account. */
+export const createBaleLinkToken = async (token?: string) => {
+  const headers: Record<string, string> = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const { data } = await api.post<
+    ApiResponse<{ deepLink: string; expiresInMinutes: number }>
+  >('/auth/bale/link-token', {}, { headers });
+  return data;
+};
+
+/** Is the Bale bot configured on the backend (show the verify button)? */
+export const getBaleConfig = async () => {
+  const { data } = await api.get<ApiResponse<{ configured: boolean }>>(
+    '/auth/bale/config'
+  );
+  return data;
+};
+
+/**
+ * Deep link for a pending account from the verification page.
+ * Requires the account password — never issued by email alone.
+ */
+export const createPendingBaleLinkToken = async (
+  email: string,
+  password: string
+) => {
+  const { data } = await api.post<
+    ApiResponse<{
+      alreadyLinked: boolean;
+      deepLink: string | null;
+      expiresInMinutes: number | null;
+    }>
+  >('/auth/bale/pending-link-token', { email, password });
+  return data;
+};
+
+export const unlinkBale = async (token?: string) => {
+  const headers: Record<string, string> = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const { data } = await api.delete<ApiResponse<unknown>>('/auth/bale/link', {
+    headers,
+  });
+  return data;
+};
+
 export const getWidgets = async (token?: string) => {
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = `Bearer ${token}`;

@@ -7,6 +7,7 @@ import { FaUser, FaEnvelope, FaLock, FaGoogle } from 'react-icons/fa';
 import api from '@/lib/axios';
 import { signIn } from 'next-auth/react';
 import { useUIStore } from '@/store/uiStore';
+import { storeBaleDeepLink } from '@/components/bale/BaleLinkModal';
 import {
   captureReferralCode,
   faErrorMessage,
@@ -72,6 +73,14 @@ export default function RegisterPage() {
         referralCode,
       });
       if (res.data.success) {
+        // Verification page QR modal («تأیید از طریق بله»).
+        if (res.data.baleDeepLink) {
+          storeBaleDeepLink(
+            email,
+            res.data.baleDeepLink,
+            res.data.baleLinkExpiresInMinutes
+          );
+        }
         showAlert(
           'ثبت نام موفق',
           'ثبت نام شما با موفقیت انجام شد. لطفا ایمیل خود را تایید کنید.',
@@ -211,6 +220,12 @@ export default function RegisterPage() {
               />
             </div>
           </div>
+
+          <p className='text-xs text-gray-500'>
+            کد تایید به ایمیل شما ارسال می‌شود. در صفحه تایید همچنین
+            می‌توانید با دکمه «تأیید از طریق بله» و اسکن کد QR، کد فعال‌سازی
+            را در ربات بله دریافت کنید.
+          </p>
 
           <button
             type='submit'

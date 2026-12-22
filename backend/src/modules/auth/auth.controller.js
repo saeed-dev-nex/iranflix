@@ -78,6 +78,11 @@ export const register = catchAsync(async (req, res, next) => {
     success: true,
     message: result.message,
     emailDelivered: result.emailDelivered,
+    otpDelivered: result.otpDelivered,
+    channel: result.channel,
+    baleConfigured: result.baleConfigured,
+    baleDeepLink: result.baleDeepLink,
+    baleLinkExpiresInMinutes: result.baleLinkExpiresInMinutes,
   });
 });
 
@@ -88,8 +93,8 @@ export const verifyEmail = catchAsync(async (req, res, next) => {
 });
 
 export const requestOtp = catchAsync(async (req, res, next) => {
-  const { email } = req.body;
-  const result = await authService.requestOtp(email);
+  const { email, phoneNumber, channel } = req.body || {};
+  const result = await authService.requestOtp({ email, phoneNumber, channel });
 
   res.status(200).json({
     success: true,
@@ -98,9 +103,49 @@ export const requestOtp = catchAsync(async (req, res, next) => {
 });
 
 export const verifyOtp = catchAsync(async (req, res, next) => {
-  const { email, otp } = req.body;
-  const { user, token } = await authService.verifyOtp(email, otp);
+  const { email, phoneNumber, otp } = req.body || {};
+  const { user, token } = await authService.verifyOtp({
+    email,
+    phoneNumber,
+    otp,
+  });
   sendTokenResponse(user, token, res);
+});
+
+export const resendVerification = catchAsync(async (req, res, next) => {
+  const { email, phoneNumber } = req.body || {};
+  const result = await authService.resendVerification({ email, phoneNumber });
+  res.status(200).json({
+    success: true,
+    message: result.message,
+  });
+});
+
+// Public flag: is the Bale bot configured (verification page button)?
+export const baleConfig = catchAsync(async (req, res, next) => {
+  res.status(200).json({ success: true, data: authService.baleConfig() });
+});
+
+// Pending account linking from the verification page: email + password
+// proof required (never email alone), rate-limited at the route.
+export const createPendingBaleLinkToken = catchAsync(async (req, res, next) => {
+  const { email, password } = req.body || {};
+  const data = await authService.createPendingBaleLinkToken({
+    email,
+    password,
+  });
+  res.status(200).json({ success: true, data });
+});
+
+// Bale linking for active accounts from the profile (protect session).
+export const createBaleLinkToken = catchAsync(async (req, res, next) => {
+  const data = await authService.createBaleLinkToken(req.user._id);
+  res.status(200).json({ success: true, data });
+});
+
+export const unlinkBale = catchAsync(async (req, res, next) => {
+  const result = await authService.unlinkBale(req.user._id);
+  res.status(200).json({ success: true, message: result.message });
 });
 
 export const forgotPassword = catchAsync(async (req, res, next) => {

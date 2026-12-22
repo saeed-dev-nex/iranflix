@@ -29,6 +29,7 @@ export const authOptions: NextAuthOptions = {
       name: 'Credentials',
       credentials: {
         email: { label: 'Email', type: 'text' },
+        phoneNumber: { label: 'Phone Number', type: 'text' },
         password: { label: 'Password', type: 'password' },
         otp: { label: 'OTP', type: 'text' },
         type: { label: 'Type', type: 'text' }, // 'login' or 'otp'
@@ -36,14 +37,18 @@ export const authOptions: NextAuthOptions = {
       async authorize(credentials) {
         // Validation: Ensure credentials exist
         if (!credentials) return null;
-        const { email, password, otp, type } = credentials;
+        const { email, phoneNumber, password, otp, type } = credentials;
 
         try {
           let res;
           // Distinguish between OTP login and Standard Password login
 
           if (type === 'otp') {
-            res = await api.post('/auth/verify-otp', { email, otp });
+            // Bale OTP identifies the user by mobile number instead of email.
+            res = await api.post(
+              '/auth/verify-otp',
+              phoneNumber ? { phoneNumber, otp } : { email, otp }
+            );
           } else {
             res = await api.post('/auth/login', { email, password });
           }

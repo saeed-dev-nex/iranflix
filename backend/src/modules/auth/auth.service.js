@@ -5,12 +5,15 @@ import User from './user.model.js';
 import ReferralLink from '../users/referralLink.model.js';
 import AppError from '../../common/utils/AppError.js';
 import sendEmail from '../../common/services/email.service.js';
-import {
-  getInvitationTemplate,
-  getOtpTemplate,
-} from '../../common/utils/emailTemplates.js';
+import { getInvitationTemplate } from '../../common/utils/emailTemplates.js';
 import { calculateReferralReward } from '../users/user.service.js';
 import { issueOtp, verifyOtpCode } from '../../common/utils/otp.js';
+import { normalizePhone } from '../../common/utils/phone.js';
+import { deliverOtp } from '../../common/services/otpDelivery.service.js';
+import {
+  isBaleLinkConfigured,
+  issueBaleLinkToken,
+} from '../../common/services/bale.service.js';
 import logger from '../../common/utils/logger.js';
 import { createServiceFetch } from '../../common/utils/outbound.js';
 
@@ -47,6 +50,10 @@ const normalizeEmail = (email) => {
 
 const GENERIC_OTP_MESSAGE =
   'اگر حسابی با این ایمیل وجود داشته باشد، کد تایید ارسال شد.';
+const GENERIC_OTP_PHONE_MESSAGE =
+  'اگر حسابی با این شماره موبایل وجود داشته باشد، کد تایید ارسال شد.';
+const GENERIC_RESEND_MESSAGE =
+  'اگر حسابی در انتظار تایید با این مشخصات وجود داشته باشد، کد تایید ارسال شد.';
 const GENERIC_RESET_MESSAGE =
   'اگر حسابی با این ایمیل وجود داشته باشد، لینک بازیابی ارسال شد.';
 
@@ -180,22 +187,46 @@ class AuthService {
     });
 
     const code = issueOtp(user, 'verification');
+    // Issue a Bale link token right away so the verification page can
+    // show a QR/deep-link modal («تأیید از طریق بله») while the account
+    // is still pending: the user just proved control of the credentials
+    // they registered with, and the token is single-use + 15 minutes.
+    // Only when the bot is configured; never fail registration over it.
+    let baleLink = null;
+    if (isBaleLinkConfigured()) {
+      try {
+        baleLink = issueBaleLinkToken(user);
+      } catch (err) {
+        logger.warn('Bale link token issue at register failed', {
+          error: err.message,
+        });
+      }
+    }
     await user.save({ validateBeforeSave: false });
 
     // Graceful without SMTP (fix 15): the pending account is kept either
     // way; the user can request a fresh code once mail works instead of
-    // losing the registration to a 500.
-    let emailDelivered = true;
+    // losing the registration to a 500. The first code goes by email;
+    // once the user links Bale from the verification page and shares
+    // their contact, the bot sends a fresh verification code there.
+    let otpDelivered = true;
+    let channel = 'email';
     try {
-      await sendEmail({
-        email: user.email,
+      const result = await deliverOtp(user, code, {
         subject: 'کد فعال‌سازی حساب کاربری',
-        message: getOtpTemplate(code),
+        purposeLabel: 'کد فعال‌سازی حساب',
       });
+      channel = result.channel;
     } catch (err) {
-      emailDelivered = false;
-      logger.error('Activation email failed:', err.message);
+      otpDelivered = false;
+      channel = err.channel || channel;
+      logger.error('Activation OTP delivery failed', {
+        channel,
+        status: err.status,
+        error: err.message,
+      });
     }
+    const emailDelivered = otpDelivered && channel === 'email';
 
     if (referralLinkDoc) {
       referralLinkDoc.status = 'used';
@@ -205,9 +236,16 @@ class AuthService {
 
     return {
       emailDelivered,
-      message: emailDelivered
-        ? 'ثبت‌نام با موفقیت انجام شد. لطفا کد تایید ارسال شده به ایمیل را بررسی کنید.'
-        : 'ثبت‌نام انجام شد اما ارسال ایمیل فعال‌سازی ناموفق بود. لطفا بعدا درخواست ارسال مجدد کد دهید.',
+      otpDelivered,
+      channel,
+      baleConfigured: isBaleLinkConfigured(),
+      baleDeepLink: baleLink?.deepLink ?? null,
+      baleLinkExpiresInMinutes: baleLink?.expiresInMinutes ?? null,
+      message: otpDelivered
+        ? channel === 'bale'
+          ? 'ثبت‌نام با موفقیت انجام شد. لطفا کد تایید ارسال شده در بله را بررسی کنید.'
+          : 'ثبت‌نام با موفقیت انجام شد. لطفا کد تایید ارسال شده به ایمیل را بررسی کنید.'
+        : 'ثبت‌نام انجام شد اما ارسال کد فعال‌سازی ناموفق بود. لطفا بعدا درخواست ارسال مجدد کد دهید.',
     };
   }
 
@@ -296,31 +334,82 @@ class AuthService {
     return { user, token: signToken(user) };
   }
 
-  async requestOtp(email) {
-    email = normalizeEmail(email);
-    const user = await User.findOne({ email }).select('+otpCodes');
-    // Anti-enumeration + cooldown: always the same generic response.
-    if (user && user.status === 'active') {
+  // Accepts { email } or { phoneNumber }, optional channel override
+  // ('email' | 'bale'). Phone login requires an active account with a
+  // Bale link and a verified phone (proven via contact share).
+  // Anti-enumeration + cooldown: always the same generic response,
+  // including for malformed identifiers.
+  async requestOtp(input = {}) {
+    const { email, phoneNumber, channel } =
+      typeof input === 'string' ? { email: input } : input || {};
+    const byPhone = !email && Boolean(phoneNumber);
+    let user = null;
+    if (byPhone) {
+      const phone = normalizePhone(phoneNumber);
+      if (phone) {
+        user = await User.findOne({ phoneNumber: phone }).select(
+          '+otpCodes +baleChatId'
+        );
+        if (
+          user &&
+          (user.status !== 'active' || !user.baleChatId || !user.phoneVerified)
+        ) {
+          user = null;
+        }
+      }
+    } else if (typeof email === 'string' && email.trim()) {
+      user = await User.findOne({
+        email: email.trim().toLowerCase(),
+      }).select('+otpCodes +baleChatId');
+      if (user && user.status !== 'active') user = null;
+    }
+    if (user) {
       const code = issueOtp(user, 'login');
       await user.save({ validateBeforeSave: false });
       if (code) {
         try {
-          await sendEmail({
-            email: user.email,
+          await deliverOtp(user, code, {
+            channel: ['email', 'bale'].includes(channel) ? channel : undefined,
             subject: 'کد ورود به Irflix',
-            message: getOtpTemplate(code),
+            purposeLabel: 'کد ورود',
           });
         } catch (err) {
-          logger.error('Login OTP email failed:', err.message);
+          logger.error('Login OTP delivery failed', {
+            channel: err.channel,
+            status: err.status,
+            error: err.message,
+          });
         }
       }
     }
-    return { message: GENERIC_OTP_MESSAGE };
+    return {
+      message: byPhone ? GENERIC_OTP_PHONE_MESSAGE : GENERIC_OTP_MESSAGE,
+    };
   }
 
-  async verifyOtp(email, otp) {
-    email = normalizeEmail(email);
-    const user = await User.findOne({ email }).select('+otpCodes +tokenVersion');
+  // Accepts { email, otp } or { phoneNumber, otp } (legacy positional
+  // email/otp also supported).
+  async verifyOtp(input, maybeOtp) {
+    const { email, phoneNumber, otp } =
+      typeof input === 'string'
+        ? { email: input, otp: maybeOtp }
+        : input || {};
+    let user = null;
+    if (!email && phoneNumber) {
+      const phone = normalizePhone(phoneNumber);
+      if (phone) {
+        user = await User.findOne({ phoneNumber: phone }).select(
+          '+otpCodes +tokenVersion +baleChatId'
+        );
+        // Phone login is only for Bale-linked, phone-verified accounts;
+        // anything else is indistinguishable from a wrong code.
+        if (user && (!user.baleChatId || !user.phoneVerified)) user = null;
+      }
+    } else if (typeof email === 'string' && email.trim()) {
+      user = await User.findOne({
+        email: email.trim().toLowerCase(),
+      }).select('+otpCodes +tokenVersion +baleChatId');
+    }
     if (!user) throw new AppError('کد تایید نامعتبر یا منقضی شده است', 400);
     if (user.status === 'banned') {
       throw new AppError('حساب کاربری شما مسدود شده است.', 403);
@@ -334,6 +423,141 @@ class AuthService {
       await user.save({ validateBeforeSave: false });
     }
     return { user, token: signToken(user) };
+  }
+
+  // Resend the email-verification code to a pending account, by email
+  // or phone. Always generic (anti-enumeration); the OTP cooldown
+  // decides whether a fresh code is actually issued.
+  async resendVerification(input = {}) {
+    const { email, phoneNumber } = input || {};
+    let user = null;
+    if (!email && phoneNumber) {
+      const phone = normalizePhone(phoneNumber);
+      if (phone) {
+        user = await User.findOne({ phoneNumber: phone }).select(
+          '+otpCodes +baleChatId'
+        );
+        if (user && (!user.baleChatId || !user.phoneVerified)) user = null;
+      }
+    } else if (typeof email === 'string' && email.trim()) {
+      user = await User.findOne({
+        email: email.trim().toLowerCase(),
+      }).select('+otpCodes +baleChatId');
+    }
+    if (user && user.status === 'pending') {
+      const code = issueOtp(user, 'verification');
+      await user.save({ validateBeforeSave: false });
+      if (code) {
+        try {
+          await deliverOtp(user, code, {
+            subject: 'کد فعال‌سازی حساب کاربری',
+            purposeLabel: 'کد فعال‌سازی حساب',
+          });
+        } catch (err) {
+          logger.error('Resend verification OTP delivery failed', {
+            channel: err.channel,
+            status: err.status,
+            error: err.message,
+          });
+        }
+      }
+    }
+    return { message: GENERIC_RESEND_MESSAGE };
+  }
+
+  // Public, secret-free flag so the verification page knows whether to
+  // show the «تأیید از طریق بله» button at all.
+  baleConfig() {
+    return { configured: isBaleLinkConfigured() };
+  }
+
+  // Bale linking for a pending account from the verification page.
+  // protect() rejects pending users, so instead the caller must prove
+  // the account password (rate-limited at the route). Issuing a link
+  // token by email alone would let an attacker bind their own Bale to
+  // someone else's pending account, so credentials are mandatory.
+  async createPendingBaleLinkToken({ email, password } = {}) {
+    email = normalizeEmail(email);
+    assertString(password, 'رمز عبور');
+    const user = await User.findOne({ email }).select(
+      '+password +baleChatId +baleLinkTokenHash +baleLinkTokenExpire'
+    );
+    // Always run a compare to avoid user-enumeration timing differences.
+    const isMatch = user
+      ? await user.matchPassword(password)
+      : await User.prototype.matchPassword.call(
+          { password: '$2a$12$invalidinvalidinvalidinvalidinvalidinvalidinvalidinv' },
+          password
+        ).catch(() => false);
+    if (!user || !isMatch) {
+      throw new AppError('ایمیل یا رمز عبور اشتباه است', 401);
+    }
+    if (user.status === 'banned') {
+      throw new AppError('حساب کاربری شما مسدود شده است.', 403);
+    }
+    if (user.baleChatId) {
+      return { alreadyLinked: true, deepLink: null, expiresInMinutes: null };
+    }
+    let issued;
+    try {
+      issued = issueBaleLinkToken(user);
+    } catch (err) {
+      if (err.code === 'BALE_NOT_CONFIGURED') {
+        throw new AppError(
+          'ربات بله پیکربندی نشده است. لطفا بعدا تلاش کنید.',
+          503
+        );
+      }
+      throw err;
+    }
+    await user.save({ validateBeforeSave: false });
+    return {
+      alreadyLinked: false,
+      deepLink: issued.deepLink,
+      expiresInMinutes: issued.expiresInMinutes,
+    };
+  }
+
+  // Bale linking for active accounts (profile page, protect() session).
+  // Pending accounts use the register response / pending-link-token
+  // flow above instead.
+  async createBaleLinkToken(userId) {
+    const user = await User.findById(userId).select(
+      '+baleLinkTokenHash +baleLinkTokenExpire +baleChatId'
+    );
+    if (!user) throw new AppError('کاربر یافت نشد', 404);
+    let issued;
+    try {
+      issued = issueBaleLinkToken(user);
+    } catch (err) {
+      if (err.code === 'BALE_NOT_CONFIGURED') {
+        throw new AppError(
+          'ربات بله پیکربندی نشده است. لطفا بعدا تلاش کنید.',
+          503
+        );
+      }
+      throw err;
+    }
+    await user.save({ validateBeforeSave: false });
+    return {
+      deepLink: issued.deepLink,
+      expiresInMinutes: issued.expiresInMinutes,
+    };
+  }
+
+  async unlinkBale(userId) {
+    const user = await User.findById(userId).select(
+      '+baleChatId +baleLinkTokenHash +baleLinkTokenExpire'
+    );
+    if (!user) throw new AppError('کاربر یافت نشد', 404);
+    user.baleChatId = undefined;
+    user.baleLinkedAt = undefined;
+    user.baleLinkTokenHash = undefined;
+    user.baleLinkTokenExpire = undefined;
+    // phoneVerified stays: the number was proven; re-linking the same
+    // Bale account re-confirms it via contact share.
+    await user.save({ validateBeforeSave: false });
+    return { message: 'اتصال حساب بله قطع شد.' };
   }
 
   async googleLogin(idToken, referralCode) {

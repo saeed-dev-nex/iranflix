@@ -13,6 +13,12 @@ function stripSensitive(doc, ret) {
   delete ret.resetPasswordToken;
   delete ret.resetPasswordExpire;
   delete ret.tokenVersion;
+  // Bale: expose only the linked boolean, never the raw chat id or
+  // link-token material.
+  ret.baleLinked = Boolean(doc.baleChatId ?? ret.baleChatId);
+  delete ret.baleChatId;
+  delete ret.baleLinkTokenHash;
+  delete ret.baleLinkTokenExpire;
   return ret;
 }
 
@@ -58,7 +64,18 @@ const userSchema = new mongoose.Schema(
     avatar: { type: String },
     firstName: { type: String },
     lastName: { type: String },
+    // Normalized +98... when set via profile/Bale (see utils/phone.js).
     phoneNumber: { type: String },
+    // True only after the number was proven via Bale contact share.
+    phoneVerified: { type: Boolean, default: false },
+
+    // Bale (بله) bot link: chat id is unique per account and never
+    // serialized (stripSensitive exposes baleLinked instead).
+    baleChatId: { type: String, unique: true, sparse: true, select: false },
+    baleLinkedAt: { type: Date },
+    // Link-token HMAC hash + expiry (single-use, 15 min).
+    baleLinkTokenHash: { type: String, select: false },
+    baleLinkTokenExpire: { type: Date, select: false },
 
     passwordHistory: [{ type: String, select: false }],
 

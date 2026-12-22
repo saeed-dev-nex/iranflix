@@ -45,6 +45,7 @@ const ALLOWED_HOSTS = new Set([
   'payment.zarinpal.com',
   'send.api.mailtrap.io',
   'sandbox.api.mailtrap.io',
+  'tapi.bale.ai',
 ]);
 
 if (!TOKEN || TOKEN.length < 16) {

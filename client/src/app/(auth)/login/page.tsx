@@ -11,13 +11,18 @@ import {
   captureReferralCode,
   faErrorMessage,
   isValidEmail,
+  isValidIranianMobile,
+  normalizeDigits,
   safeCallbackUrl,
 } from '../_shared';
 
 export default function LoginPage() {
   const router = useRouter();
   const [isOtp, setIsOtp] = useState(false);
+  // OTP identifier: email, or Iranian mobile (code arrives in the Bale bot).
+  const [otpVia, setOtpVia] = useState<'email' | 'phone'>('email');
   const [email, setEmail] = useState('');
+  const [phoneNumber, setPhoneNumber] = useState('');
   const params = useSearchParams();
 
   // M1: post-login destination, validated as a same-origin relative path.
@@ -53,17 +58,24 @@ export default function LoginPage() {
     return () => clearInterval(interval);
   }, [otpSent, timer]);
 
+  const otpViaPhone = isOtp && otpVia === 'phone';
+
+  const requestOtp = () =>
+    otpViaPhone
+      ? api.post('/auth/request-otp', { phoneNumber, channel: 'bale' })
+      : api.post('/auth/request-otp', { email });
+
+  const otpSentMessage = otpViaPhone
+    ? 'کد تایید در ربات بله برای شما ارسال شد.'
+    : 'کد تایید به ایمیل شما ارسال شد.';
+
   const handleResendOtp = async () => {
     try {
       setLoading(true);
-      await api.post('/auth/request-otp', { email });
+      await requestOtp();
       setTimer(60);
       setCanResend(false);
-      showAlert(
-        'کد تایید ارسال شد',
-        'کد تایید جدید به ایمیل شما ارسال شد.',
-        'success'
-      );
+      showAlert('کد تایید ارسال شد', otpSentMessage, 'success');
     } catch (err: unknown) {
       setError(faErrorMessage(err, 'خطا در ارسال مجدد کد تایید.'));
     } finally {
@@ -75,7 +87,12 @@ export default function LoginPage() {
     e.preventDefault();
     setError('');
 
-    if (!isValidEmail(email)) {
+    if (otpViaPhone) {
+      if (!isValidIranianMobile(phoneNumber)) {
+        setError('لطفا شماره موبایل معتبر وارد کنید (مثال: 09123456789).');
+        return;
+      }
+    } else if (!isValidEmail(email)) {
       setError('لطفا یک ایمیل معتبر وارد کنید.');
       return;
     }
@@ -94,22 +111,18 @@ export default function LoginPage() {
       if (isOtp) {
         if (!otpSent) {
           // Request OTP
-          await api.post('/auth/request-otp', { email });
+          await requestOtp();
           setOtpSent(true);
           setTimer(60);
           setCanResend(false);
-          showAlert(
-            'کد تایید ارسال شد',
-            'کد تایید به ایمیل شما ارسال شد.',
-            'success'
-          );
+          showAlert('کد تایید ارسال شد', otpSentMessage, 'success');
           setLoading(false);
           return;
         }
-        // Verify OTP
+        // Verify OTP (next-auth forwards phoneNumber to /auth/verify-otp)
         const res = await signIn('credentials', {
           redirect: false,
-          email,
+          ...(otpViaPhone ? { phoneNumber } : { email }),
           otp,
           type: 'otp',
         });
@@ -163,24 +176,87 @@ export default function LoginPage() {
         )}
 
         <form onSubmit={handleLogin} noValidate className='space-y-4'>
-          <div>
-            <label className='block text-gray-400 mb-1 text-sm'>ایمیل</label>
-            <div className='relative'>
-              <FaEnvelope className='absolute right-3 top-3 text-gray-500' />
-              <input
-                type='email'
-                name='email'
-                autoComplete='email'
-                dir='ltr'
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                disabled={loading}
-                className='w-full bg-[#141414] border border-gray-700 rounded p-2 pr-10 text-white text-left focus:border-[var(--primary)] outline-none transition disabled:opacity-50'
-                placeholder='example@mail.com'
-                required
-              />
+          {isOtp && (
+            <div className='flex rounded border border-gray-700 overflow-hidden'>
+              {(
+                [
+                  { value: 'email', label: 'ایمیل' },
+                  { value: 'phone', label: 'شماره موبایل (بله)' },
+                ] as const
+              ).map((option) => (
+                <button
+                  key={option.value}
+                  type='button'
+                  disabled={loading}
+                  onClick={() => {
+                    setOtpVia(option.value);
+                    setOtpSent(false);
+                    setOtp('');
+                    setError('');
+                  }}
+                  className={`flex-1 py-2 text-sm transition disabled:opacity-50 ${
+                    otpVia === option.value
+                      ? 'bg-[var(--primary)] text-white font-bold'
+                      : 'bg-[#141414] text-gray-400 hover:text-white'
+                  }`}
+                >
+                  {option.label}
+                </button>
+              ))}
             </div>
-          </div>
+          )}
+
+          {otpViaPhone ? (
+            <div>
+              <label className='block text-gray-400 mb-1 text-sm'>
+                شماره موبایل
+              </label>
+              <div className='relative'>
+                <FaMobileAlt className='absolute right-3 top-3 text-gray-500' />
+                <input
+                  type='tel'
+                  name='phoneNumber'
+                  autoComplete='tel'
+                  inputMode='numeric'
+                  maxLength={11}
+                  dir='ltr'
+                  value={phoneNumber}
+                  onChange={(e) =>
+                    setPhoneNumber(
+                      normalizeDigits(e.target.value).replace(/\D/g, '')
+                    )
+                  }
+                  disabled={loading || otpSent}
+                  className='w-full bg-[#141414] border border-gray-700 rounded p-2 pr-10 text-white text-left focus:border-[var(--primary)] outline-none transition disabled:opacity-50'
+                  placeholder='09123456789'
+                  required
+                />
+              </div>
+              <p className='text-xs text-gray-500 mt-2'>
+                کد تایید در ربات بله ارسال می‌شود؛ برای این روش باید قبلاً در
+                پروفایل، بله را به حساب خود متصل کرده باشید.
+              </p>
+            </div>
+          ) : (
+            <div>
+              <label className='block text-gray-400 mb-1 text-sm'>ایمیل</label>
+              <div className='relative'>
+                <FaEnvelope className='absolute right-3 top-3 text-gray-500' />
+                <input
+                  type='email'
+                  name='email'
+                  autoComplete='email'
+                  dir='ltr'
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  disabled={loading || (isOtp && otpSent)}
+                  className='w-full bg-[#141414] border border-gray-700 rounded p-2 pr-10 text-white text-left focus:border-[var(--primary)] outline-none transition disabled:opacity-50'
+                  placeholder='example@mail.com'
+                  required
+                />
+              </div>
+            </div>
+          )}
 
           {!isOtp && (
             <div>
@@ -272,6 +348,7 @@ export default function LoginPage() {
             onClick={() => {
               setIsOtp(!isOtp);
               setOtpSent(false);
+              setOtp('');
               setError('');
             }}
             className='hover:text-white transition disabled:opacity-50'
