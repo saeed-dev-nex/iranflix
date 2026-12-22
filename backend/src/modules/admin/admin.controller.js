@@ -763,3 +763,19 @@ export const outboundTest = catchAsync(async (req, res) => {
 
   res.status(200).json({ success: true, data: results });
 });
+
+// --- Person biography + photo search (TMDB + AI) ---
+// Admin picks among homonym candidates, then reviews the filled
+// biography/photo in the person form before saving. Nothing is
+// persisted by these endpoints.
+export const searchPersons = catchAsync(async (req, res) => {
+  const { searchPersons: search } = await import('./personSearch.service.js');
+  const candidates = await search(req.query.q);
+  res.status(200).json({ success: true, data: { candidates } });
+});
+
+export const getPersonBio = catchAsync(async (req, res) => {
+  const { getPersonBio: fetchBio } = await import('./personSearch.service.js');
+  const person = await fetchBio(req.body?.tmdbId);
+  res.status(200).json({ success: true, data: person });
+});

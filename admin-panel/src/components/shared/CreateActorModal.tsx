@@ -16,9 +16,13 @@ import ImageUpload from './ImageUpload';
 import { useFormik } from 'formik';
 import * as yup from 'yup';
 import ConfirmModal from './ConfirmModal';
+import PersonBioSearchDialog, {
+  type PersonBioResult,
+} from './PersonBioSearchDialog';
+import { MagnifyingGlass } from '@phosphor-icons/react';
 import type { Actor } from '../../types/person';
 
-import { notifyError } from '../../utils/notify';
+import { notifyError, toast } from '../../utils/notify';
 
 interface CreateActorModalProps {
   open: boolean;
@@ -41,6 +45,7 @@ const CreateActorModal = ({
   actor,
 }: CreateActorModalProps) => {
   const [loading, setLoading] = useState(false);
+  const [bioSearchOpen, setBioSearchOpen] = useState(false);
   const [confirmModal, setConfirmModal] = useState({
     open: false,
     title: '',
@@ -87,6 +92,50 @@ const CreateActorModal = ({
     },
   });
 
+  const applyPersonBio = (person: PersonBioResult) => {
+    const fill = () => {
+      if (person.biography) {
+        formik.setFieldValue('biography', person.biography);
+      }
+      if (person.profileUrl) {
+        formik.setFieldValue('profile_path', person.profileUrl);
+      }
+      if (!formik.values.original_name && person.originalName) {
+        formik.setFieldValue('original_name', person.originalName);
+      }
+      if (person.generated) {
+        toast(
+          'بیوگرافی با هوش مصنوعی از اطلاعات موجود نوشته شد؛ قبل از ذخیره بازبینی کنید',
+          { icon: '⚠️' }
+        );
+      } else if (person.warning === 'ai_failed') {
+        toast(
+          person.biography
+            ? 'ترجمه هوش مصنوعی ناموفق بود؛ بیوگرافی انگلیسی قرار گرفت'
+            : 'بیوگرافی پیدا نشد؛ فقط عکس قرار گرفت',
+          { icon: '⚠️' }
+        );
+      } else {
+        toast.success('بیوگرافی و عکس در فرم قرار گرفت؛ قبل از ذخیره بازبینی کنید');
+      }
+    };
+    if (formik.values.biography.trim()) {
+      setConfirmModal({
+        open: true,
+        title: 'جایگزینی بیوگرافی',
+        message:
+          'بیوگرافی فعلی با نتیجه جستجو جایگزین شود؟ تا ذخیره نکنید چیزی در دیتابیس عوض نمی‌شود.',
+        type: 'warning',
+        onConfirm: () => {
+          setConfirmModal((prev) => ({ ...prev, open: false }));
+          fill();
+        },
+      });
+    } else {
+      fill();
+    }
+  };
+
   return (
     <Dialog open={open} onClose={onClose} maxWidth='sm' fullWidth>
       <DialogTitle>
@@ -123,6 +172,17 @@ const CreateActorModal = ({
               value={formik.values.original_name}
               onChange={formik.handleChange}
             />
+            <Button
+              variant='outlined'
+              startIcon={<MagnifyingGlass weight='bold' />}
+              onClick={() => setBioSearchOpen(true)}
+              disabled={
+                !formik.values.original_name.trim() &&
+                !formik.values.name.trim()
+              }
+            >
+              جستجوی بیوگرافی و عکس
+            </Button>
             <ImageUpload
               label='تصویر بازیگر'
               value={formik.values.profile_path}
@@ -162,6 +222,13 @@ const CreateActorModal = ({
           </Button>
         </DialogActions>
       </form>
+
+      <PersonBioSearchDialog
+        open={bioSearchOpen}
+        initialName={formik.values.original_name || formik.values.name}
+        onClose={() => setBioSearchOpen(false)}
+        onSelect={applyPersonBio}
+      />
 
       <ConfirmModal
         open={confirmModal.open}
