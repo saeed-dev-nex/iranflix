@@ -212,6 +212,12 @@ export default function RegisterPage() {
             </div>
           </div>
 
+          <p className='text-xs text-gray-500'>
+            کد تایید به ایمیل شما ارسال می‌شود. پس از ثبت‌نام می‌توانید در
+            پروفایل، بله را به حساب خود متصل کنید تا کدهای ورود بعدی را در
+            ربات بله دریافت کنید.
+          </p>
+
           <button
             type='submit'
             disabled={loading}

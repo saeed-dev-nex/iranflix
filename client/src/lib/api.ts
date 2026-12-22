@@ -548,6 +548,46 @@ export const getReferralStats = async (token?: string) => {
   return data;
 };
 
+// --- Bale OTP link API ---
+
+export interface BaleLinkStatus {
+  baleLinked?: boolean;
+  phoneVerified?: boolean;
+  phoneNumber?: string | null;
+}
+
+/** Current user, including Bale link / phone verification status. */
+export const getMe = async (token?: string) => {
+  const headers: Record<string, string> = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const { data } = await api.get<ApiResponse<BaleLinkStatus>>('/auth/me', {
+    headers,
+  });
+  return data;
+};
+
+/** One-time deep link into the Bale bot to link this account. */
+export const createBaleLinkToken = async (token?: string) => {
+  const headers: Record<string, string> = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const { data } = await api.post<
+    ApiResponse<{ deepLink: string; expiresInMinutes: number }>
+  >('/auth/bale/link-token', {}, { headers });
+  return data;
+};
+
+export const unlinkBale = async (token?: string) => {
+  const headers: Record<string, string> = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const { data } = await api.delete<ApiResponse<unknown>>('/auth/bale/link', {
+    headers,
+  });
+  return data;
+};
+
 export const getWidgets = async (token?: string) => {
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = `Bearer ${token}`;

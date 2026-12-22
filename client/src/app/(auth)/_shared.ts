@@ -89,6 +89,18 @@ export function isValidEmail(value: string): boolean {
   return EMAIL_PATTERN.test(value.trim());
 }
 
+/** Convert Persian/Arabic digits to Latin so numeric inputs validate. */
+export function normalizeDigits(value: string): string {
+  return value
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+}
+
+/** Iranian mobile in local format: 09xxxxxxxxx (11 digits). */
+export function isValidIranianMobile(value: string): boolean {
+  return /^09\d{9}$/.test(normalizeDigits(value).replace(/[\s-]/g, ''));
+}
+
 export const USERNAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]{2,29}$/;
 
 export const MIN_PASSWORD_LENGTH = 8;

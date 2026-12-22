@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, Suspense } from "react";
+import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import api from "@/lib/axios";
 import { FaKey } from "react-icons/fa";
@@ -15,6 +15,37 @@ function VerifyEmailContent() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [resending, setResending] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const interval = setInterval(
+      () => setCooldown((prev) => Math.max(0, prev - 1)),
+      1000
+    );
+    return () => clearInterval(interval);
+  }, [cooldown]);
+
+  const handleResend = async () => {
+    if (!email || resending || cooldown > 0) return;
+    setError("");
+    setMessage("");
+    setResending(true);
+    try {
+      await api.post("/auth/resend-verification", { email });
+      setMessage(
+        "اگر حسابی با این ایمیل وجود داشته باشد، کد تایید جدید ارسال شد."
+      );
+      setCooldown(60);
+    } catch (err: unknown) {
+      setError(
+        faErrorMessage(err, "ارسال مجدد کد تایید ناموفق بود. دوباره تلاش کنید.")
+      );
+    } finally {
+      setResending(false);
+    }
+  };
 
   const handleVerify = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -101,6 +132,24 @@ function VerifyEmailContent() {
           {loading ? "لطفا صبر کنید..." : "تایید و ورود"}
         </button>
       </form>
+
+      <div className="mt-4 text-center text-sm text-gray-400">
+        <span>کد را دریافت نکرده‌اید؟ </span>
+        <button
+          type="button"
+          onClick={handleResend}
+          disabled={resending || cooldown > 0}
+          className="text-[var(--primary)] hover:text-white transition disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {resending
+            ? "در حال ارسال..."
+            : cooldown > 0
+            ? `ارسال مجدد تا ${Math.floor(cooldown / 60)}:${(cooldown % 60)
+                .toString()
+                .padStart(2, "0")} دیگر`
+            : "ارسال مجدد کد"}
+        </button>
+      </div>
     </div>
   );
 }

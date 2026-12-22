@@ -10,7 +10,11 @@ const verifyToken = async (token) => {
   const decoded = jwt.verify(token, process.env.JWT_SECRET, {
     algorithms: ['HS256'],
   });
-  const user = await User.findById(decoded.id).select('+tokenVersion');
+  // +baleChatId so serialization can expose baleLinked (raw id is
+  // stripped by the model's transform, never sent to clients).
+  const user = await User.findById(decoded.id).select(
+    '+tokenVersion +baleChatId'
+  );
   if (!user) return null;
   if ((decoded.tv ?? 0) !== (user.tokenVersion ?? 0)) return null;
   if (user.status !== 'active') return null;

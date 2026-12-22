@@ -2,8 +2,8 @@ import User from '../auth/user.model.js';
 import ReferralLink from './referralLink.model.js';
 import AppError from '../../common/utils/AppError.js';
 import bcrypt from 'bcryptjs';
-import sendEmail from '../../common/services/email.service.js';
-import { getOtpTemplate } from '../../common/utils/emailTemplates.js';
+import { deliverOtp } from '../../common/services/otpDelivery.service.js';
+import { normalizePhone } from '../../common/utils/phone.js';
 import crypto from 'crypto';
 import { pagination } from '../../common/utils/security.js';
 import { issueOtp, verifyOtpCode } from '../../common/utils/otp.js';
@@ -273,9 +273,22 @@ export const updateProfile = async (req, res, next) => {
     for (const [key, value] of Object.entries({
       firstName,
       lastName,
-      phoneNumber,
     })) {
       if (typeof value === 'string') updates[key] = value.slice(0, 100);
+    }
+    if (typeof phoneNumber === 'string') {
+      const normalized = phoneNumber.trim()
+        ? normalizePhone(phoneNumber)
+        : null;
+      if (phoneNumber.trim() && !normalized) {
+        return next(new AppError('شماره موبایل معتبر نیست', 400));
+      }
+      updates.phoneNumber = normalized || undefined;
+      // A changed number is unverified until proven via Bale contact
+      // share again; keeping the same number keeps its verified state.
+      if (normalized !== normalizePhone(req.user.phoneNumber)) {
+        updates.phoneVerified = false;
+      }
     }
     if (typeof avatar === 'string' && /^https?:\/\//.test(avatar)) {
       updates.avatar = avatar.slice(0, 500);
@@ -372,25 +385,37 @@ export const requestPasswordChange = async (req, res, next) => {
       return next(new AppError('کاربر یافت نشد', 404));
     }
 
-    const fullUser = await User.findById(req.user.id).select('+otpCodes');
+    const fullUser = await User.findById(req.user.id).select(
+      '+otpCodes +baleChatId'
+    );
     const code = issueOtp(fullUser, 'passwordChange');
     await fullUser.save({ validateBeforeSave: false });
 
+    let channel = fullUser.baleChatId ? 'bale' : 'email';
     if (code) {
       try {
-        await sendEmail({
-          email: user.email,
+        const result = await deliverOtp(fullUser, code, {
           subject: 'کد تایید تغییر رمز عبور',
-          message: getOtpTemplate(code),
+          purposeLabel: 'کد تایید تغییر رمز عبور',
         });
+        channel = result.channel;
       } catch (err) {
-        return next(new AppError('ارسال ایمیل ناموفق بود', 500));
+        logger.error('Password-change OTP delivery failed', {
+          channel: err.channel,
+          status: err.status,
+          error: err.message,
+        });
+        return next(new AppError('ارسال کد تایید ناموفق بود', 500));
       }
     }
     // Same response during cooldown (previous code still valid).
     res.status(200).json({
       success: true,
-      message: 'کد تایید به ایمیل ارسال شد',
+      channel,
+      message:
+        channel === 'bale'
+          ? 'کد تایید در بله ارسال شد'
+          : 'کد تایید به ایمیل ارسال شد',
     });
   } catch (error) {
     next(error);

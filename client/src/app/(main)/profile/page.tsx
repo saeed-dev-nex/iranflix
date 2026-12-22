@@ -14,6 +14,7 @@ import {
   FaSlidersH,
 } from 'react-icons/fa';
 import PreferencesManager from '@/components/profile/PreferencesManager';
+import BaleLinkSection from '@/components/profile/BaleLinkSection';
 import MovieGrid from '@/components/movies/MovieGrid';
 import {
   getMySubscription,
@@ -364,6 +365,8 @@ export default function ProfilePage() {
                       </div>
                     </div>
                   </div>
+
+                  <BaleLinkSection token={session.user.accessToken} />
                 </div>
               )}
 

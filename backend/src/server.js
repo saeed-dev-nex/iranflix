@@ -16,6 +16,9 @@ const __dirname = path.dirname(__filename);
 import connectDB from './common/config/db.js';
 import AppError from './common/utils/AppError.js';
 import authRoutes from './modules/auth/auth.routes.js';
+import baleRoutes from './modules/bale/bale.routes.js';
+import { startBalePolling } from './common/services/bale.service.js';
+import { checkEmailConfigWarnings } from './common/services/email.service.js';
 import movieRoutes from './modules/movies/movie.routes.js';
 import seriesRoutes from './modules/movies/series.routes.js';
 import streamRoutes from './modules/stream/stream.routes.js';
@@ -105,6 +108,7 @@ app.get('/health', (req, res) => {
 
 // app Routes
 app.use('/api/auth', authRoutes);
+app.use('/api/bale', baleRoutes);
 app.use('/api/movies', movieRoutes);
 app.use('/api/series', seriesRoutes);
 app.use('/api/widgets', widgetRoutes); // NEW: Page Composer
@@ -175,7 +179,18 @@ const PORT = process.env.PORT || 5000;
 
 // Await DB before accepting traffic; shut down gracefully on signals.
 const start = async () => {
+  checkEmailConfigWarnings();
   await connectDB();
+  // Bale bot updates via long polling unless BALE_POLLING=false
+  // (webhook mode) or no bot token is configured. Never fatal.
+  try {
+    startBalePolling();
+  } catch (err) {
+    logger.error('Bale polling failed to start', {
+      channel: 'bale',
+      error: err.message,
+    });
+  }
   httpServer.listen(PORT, () => {
     logger.info(
       `Server running on port ${PORT} in ${process.env.NODE_ENV} mode`
