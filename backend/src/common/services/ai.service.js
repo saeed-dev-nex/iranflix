@@ -1206,6 +1206,74 @@ export class AIService {
   }
 
   /**
+   * Transliterate a Persian-script person name to its Latin spelling
+   * (for searching TMDB, which does not match Persian names).
+   * Returns null when no provider is configured or generation fails.
+   */
+  async latinName(persianName) {
+    if (!this.hasProviders || !persianName?.trim()) return null;
+    try {
+      const { text } = await this.#generate({
+        system:
+          'You transliterate Persian names of film/TV people to their ' +
+          'standard English (Latin) spelling. Output ONLY the Latin name, ' +
+          'one line, no explanation. Examples: جی کی سیمونز -> J.K. Simmons; ' +
+          'نائومی واتس -> Naomi Watts; اصغر فرهادی -> Asghar Farhadi.',
+        user: persianName.trim(),
+        temperature: 0.1,
+        json: false,
+      });
+      const cleaned = text.trim().split('\n')[0].trim();
+      // Must be Latin-script and name-sized, else treat as failure.
+      if (!cleaned || cleaned.length > 80 || /[^\x00-\x7F]/.test(cleaned)) {
+        return null;
+      }
+      return cleaned;
+    } catch (error) {
+      this.#logError('AI Latin Name', error);
+      return null;
+    }
+  }
+
+  /**
+   * Write a short Persian biography from verified facts only (used when
+   * TMDB has no biography). The prompt forbids invented facts; caller
+   * marks the result as AI-generated for admin review.
+   * Returns null when no provider/failure.
+   */
+  async generatePersianBiography(facts) {
+    if (!this.hasProviders || !facts?.name) return null;
+    const lines = [
+      `Name: ${facts.name}`,
+      facts.department && `Known for department: ${facts.department}`,
+      facts.birthday && `Birthday: ${facts.birthday}`,
+      facts.deathday && `Deathday: ${facts.deathday}`,
+      facts.placeOfBirth && `Place of birth: ${facts.placeOfBirth}`,
+      facts.knownForTitles?.length &&
+        `Known for: ${facts.knownForTitles.join(', ')}`,
+    ].filter(Boolean);
+    try {
+      const { text } = await this.#generate({
+        system:
+          'You write short Persian biographies of film/TV people for a ' +
+          'Persian movie site. Use ONLY the facts given; never invent ' +
+          'dates, awards, family details or works that are not listed. ' +
+          'Write 2-4 natural Persian sentences, Persian script only, ' +
+          'transliterate proper nouns to Persian, Persian digits for ' +
+          'years. Output only the biography text.',
+        user: lines.join('\n'),
+        temperature: 0.3,
+        json: false,
+      });
+      const cleaned = text.trim();
+      return cleaned || null;
+    } catch (error) {
+      this.#logError('AI Biography Generation', error);
+      return null;
+    }
+  }
+
+  /**
    * Generate a Semantic User Persona based on preferences
    */
   async generateUserPersona(preferences, watchHistory = []) {

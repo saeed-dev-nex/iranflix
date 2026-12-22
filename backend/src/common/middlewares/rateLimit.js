@@ -52,3 +52,10 @@ export const couponLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 30,
 });
+
+/** Admin AI/TMDB lookups (person bio search): paid-quota protection. */
+export const aiLimiter = rateLimit({
+  ...base,
+  windowMs: 15 * 60 * 1000,
+  limit: 60,
+});
